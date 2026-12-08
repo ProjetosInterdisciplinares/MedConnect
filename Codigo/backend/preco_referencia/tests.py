@@ -1,42 +1,45 @@
-"""Testes da sugestão de CATMAT e da consulta de preço de referência."""
+"""Testes da sugestão de CATMAT e da consulta à tabela de referência SIMPRO/Brasíndice (demonstração)."""
+from datetime import date
 from decimal import Decimal
+from io import StringIO
 
+from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from creditos.acoes import ConsultarTabelaReferencia
 from creditos.carteira import CarteiraCreditos, SaldoInsuficienteError
 from creditos.models import PacoteCredito, TransacaoCredito
 from mat_med.models import MatMed
 from pessoa_juridica.models import PessoaJuridica
 from preco_referencia.busca import normalizar, sugerir_catmat
-from preco_referencia.compras_gov import FontePrecosIndisponivelError, PrecoPraticado, PrecosPublicos
-from preco_referencia.consulta import ConsultaPrecoReferenciaFacade, InsumoSemCatmatError
-from preco_referencia.models import ItemCatmat
+from preco_referencia.models import ItemCatmat, RegistroTabelaReferencia as Registro
+from preco_referencia.tabela import ConsultaTabelaReferenciaFacade, TabelaReferencia
 
-
-class FonteFalsa(PrecosPublicos):
-    """Dublê da API do Compras.gov.br: devolve preços fixos e conta as chamadas."""
-
-    def __init__(self, precos=None, erro=None):
-        self.precos = precos or []
-        self.erro = erro
-        self.chamadas = 0
-
-    def consultar_precos(self, codigo_catmat, desde):
-        self.chamadas += 1
-        if self.erro:
-            raise self.erro
-        return self.precos
-
-
-def preco(valor, unidade='UN', data='2026-10-01'):
-    return PrecoPraticado(preco_unitario=Decimal(valor), unidade=unidade, data_compra=data,
-                          orgao='HOSPITAL FEDERAL X', uf='RJ')
+CUSTO = ConsultarTabelaReferencia.CUSTO
 
 
 def item(codigo, descricao, classe=6515):
     return ItemCatmat.objects.create(codigo=codigo, descricao=descricao, descricao_busca=normalizar(descricao),
                                      codigo_classe=classe)
+
+
+def criar_empresa(cnpj='33333333000133', creditos=0):
+    empresa = PessoaJuridica.objects.create(
+        nm_pessoaj='H', email_pj=f'{cnpj}@t.com', senha_pj='x', resp_tec='R',
+        nr_cnpj=cnpj, razao_social='H LTDA', status='ATIVA',
+    )
+    if creditos:
+        pacote = PacoteCredito.objects.create(nome=f'P{cnpj}', quantidade_creditos=creditos, preco=1)
+        CarteiraCreditos(empresa).comprar_pacote(pacote, 'PIX')
+    return empresa
+
+
+def registro(cd_tuss='99999901', fonte=Registro.FONTE_BRASINDICE, codigo_fonte='BR-0001', **extra):
+    dados = {'edicao': '2026-19', 'descricao': 'Dipirona sódica 500 mg/mL, ampola 2 mL', 'unidade': 'Ampola',
+             'preco': Decimal('1.85'), 'uf': 'SP', 'vigencia': date(2026, 10, 1)}
+    dados.update(extra)
+    return Registro.objects.create(fonte=fonte, cd_tuss=cd_tuss, codigo_fonte=codigo_fonte, **dados)
 
 
 class NormalizacaoTests(TestCase):
@@ -71,69 +74,131 @@ class SugestaoCatmatTests(TestCase):
         self.assertEqual(sugerir_catmat('se'), [])
 
     def test_rota_de_sugestoes(self):
-        empresa = criar_empresa()
         api = APIClient()
-        api.force_authenticate(user=empresa)
+        api.force_authenticate(user=criar_empresa())
         resposta = api.get('/api/medconnect/catmat/sugestoes/', {'q': 'seringa 20ml'}).json()
         self.assertEqual(resposta[0]['codigo'], '1')
 
 
-def criar_empresa(cnpj='33333333000133'):
-    return PessoaJuridica.objects.create(
-        nm_pessoaj='H', email_pj=f'{cnpj}@t.com', senha_pj='x', resp_tec='R',
-        nr_cnpj=cnpj, razao_social='H LTDA', status='ATIVA',
-    )
+class TabelaFalsa(TabelaReferencia):
+    """Dublê da fonte: conta as chamadas."""
+    demonstracao = True
+
+    def __init__(self, registros=None):
+        self.registros = registros or []
+        self.chamadas = 0
+
+    def consultar(self, material):
+        self.chamadas += 1
+        return self.registros
 
 
-class ConsultaPrecoTests(TestCase):
+class ConsultaTabelaReferenciaTests(TestCase):
+    URL = '/api/medconnect/tabela-referencia/'
+
     def setUp(self):
-        self.empresa = criar_empresa()
-        self.material = MatMed.objects.create(ds_mat='Seringa 20 ml', cd_tuss='123', cd_catmat='1',
+        self.empresa = criar_empresa(creditos=CUSTO + 5)
+        self.material = MatMed.objects.create(ds_mat='Dipirona', ds_tipo='Medicamento', cd_tuss='99999901',
                                               ds_pessoaj=self.empresa)
-        self.carteira = CarteiraCreditos(self.empresa)
-        self.carteira.comprar_pacote(PacoteCredito.objects.create(nome='P', quantidade_creditos=20, preco=1), 'PIX')
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.empresa)
 
-    def test_resumo_e_cobra_15_creditos(self):
-        fonte = FonteFalsa([preco('1.00'), preco('2.00'), preco('3.00'), preco('9.00', unidade='CX')])
+    def saldo(self, empresa=None):
+        return CarteiraCreditos(empresa or self.empresa).saldo()
 
-        resumo = ConsultaPrecoReferenciaFacade(fonte).consultar(self.empresa, self.material)
+    def test_encontra_pelo_tuss_marca_como_demonstracao_e_cobra(self):
+        registro()
 
-        self.assertTrue(resumo['encontrado'])
-        self.assertEqual((resumo['unidade'], resumo['total_compras']), ('UN', 3))
-        self.assertEqual((resumo['menor'], resumo['mediana'], resumo['maior']), ('1', '2', '3'))
-        self.assertEqual(self.carteira.saldo(), 5)
+        resp = self.api.post(self.URL, {'cd_mat': self.material.cd_mat}, format='json')
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        corpo = resp.json()
+        self.assertTrue(corpo['encontrado'])
+        self.assertTrue(corpo['demonstracao'])
+        self.assertIn('fictícios', corpo['aviso'])
+        self.assertEqual(corpo['registros'], [{
+            'fonte': 'Brasíndice (demo)', 'edicao': '2026-19', 'cd_tuss': '99999901', 'codigo_fonte': 'BR-0001',
+            'descricao': 'Dipirona sódica 500 mg/mL, ampola 2 mL', 'unidade': 'Ampola', 'preco': '1.85',
+            'uf': 'SP', 'vigencia': '2026-10-01',
+        }])
+        self.assertEqual(self.saldo(), 5)
         debito = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='D')
-        self.assertEqual((debito.quantidade, debito.funcionalidade), (15, 'PRECO_REFERENCIA'))
+        self.assertEqual((debito.quantidade, debito.funcionalidade), (CUSTO, 'TABELA_REFERENCIA'))
 
-    def test_resultado_nao_expoe_fornecedor(self):
-        resumo = ConsultaPrecoReferenciaFacade(FonteFalsa([preco('1.00')])).consultar(self.empresa, self.material)
-        self.assertEqual(set(resumo['exemplos'][0]), {'orgao', 'uf', 'data', 'preco_unitario'})
+    def test_encontra_pelo_codigo_simpro_do_insumo(self):
+        self.material.cd_tuss = '11111111'
+        self.material.cd_simpro = 'SP-777'
+        self.material.save()
+        registro(cd_tuss='22222222', fonte=Registro.FONTE_SIMPRO, codigo_fonte='SP-777')
 
-    def test_sem_resultado_nao_cobra(self):
-        resumo = ConsultaPrecoReferenciaFacade(FonteFalsa([])).consultar(self.empresa, self.material)
-        self.assertFalse(resumo['encontrado'])
-        self.assertEqual(self.carteira.saldo(), 20)
+        resp = self.api.post(self.URL, {'cd_mat': self.material.cd_mat}, format='json')
 
-    def test_falha_da_api_nao_cobra(self):
-        fonte = FonteFalsa(erro=FontePrecosIndisponivelError('fora do ar'))
-        with self.assertRaises(FontePrecosIndisponivelError):
-            ConsultaPrecoReferenciaFacade(fonte).consultar(self.empresa, self.material)
-        self.assertEqual(self.carteira.saldo(), 20)
+        self.assertEqual(resp.json()['registros'][0]['fonte'], 'SIMPRO (demo)')
 
-    def test_sem_saldo_nao_chama_a_api(self):
-        pobre = criar_empresa('44444444000144')
-        fonte = FonteFalsa([preco('1.00')])
+    def test_sem_registro_nao_cobra(self):
+        resp = self.api.post(self.URL, {'cd_mat': self.material.cd_mat}, format='json')
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.json()['encontrado'])
+        self.assertEqual(resp.json()['registros'], [])
+        self.assertEqual(self.saldo(), CUSTO + 5)
+
+    def test_sem_saldo_retorna_402_e_nao_consulta(self):
+        pobre = criar_empresa('44444444000144', creditos=CUSTO - 1)
+        tabela = TabelaFalsa([registro()])
+
         with self.assertRaises(SaldoInsuficienteError):
-            ConsultaPrecoReferenciaFacade(fonte).consultar(pobre, self.material)
-        self.assertEqual(fonte.chamadas, 0)
+            ConsultaTabelaReferenciaFacade(tabela).consultar(pobre, self.material)
+        self.assertEqual(tabela.chamadas, 0)
 
-    def test_insumo_sem_catmat(self):
-        self.material.cd_catmat = None
-        with self.assertRaises(InsumoSemCatmatError):
-            ConsultaPrecoReferenciaFacade(FonteFalsa()).consultar(self.empresa, self.material)
+        self.api.force_authenticate(user=pobre)
+        resp = self.api.post(self.URL, {'cd_mat': self.material.cd_mat}, format='json')
+        self.assertEqual(resp.status_code, 402)
+        self.assertTrue(resp.json()['saldo_insuficiente'])
 
     def test_comprador_tambem_pode_consultar(self):
-        comprador = criar_empresa('55555555000155')
-        CarteiraCreditos(comprador).comprar_pacote(PacoteCredito.objects.create(nome='Q', quantidade_creditos=15, preco=1), 'PIX')
-        ConsultaPrecoReferenciaFacade(FonteFalsa([preco('1.00')])).consultar(comprador, self.material)
-        self.assertEqual(CarteiraCreditos(comprador).saldo(), 0)
+        registro()
+        comprador = criar_empresa('55555555000155', creditos=CUSTO)
+        self.api.force_authenticate(user=comprador)
+
+        resp = self.api.post(self.URL, {'cd_mat': self.material.cd_mat}, format='json')
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.saldo(comprador), 0)
+
+    def test_insumo_obrigatorio_e_existente(self):
+        self.assertEqual(self.api.post(self.URL, {}, format='json').status_code, 400)
+        self.assertEqual(self.api.post(self.URL, {'cd_mat': 999999}, format='json').status_code, 404)
+
+    def test_rota_antiga_do_catmat_foi_removida(self):
+        resp = self.api.post('/api/medconnect/preco-referencia/', {'cd_mat': self.material.cd_mat}, format='json')
+        self.assertEqual(resp.status_code, 404)
+
+
+class CarregarTabelaDemoTests(TestCase):
+    def setUp(self):
+        empresa = criar_empresa()
+        MatMed.objects.create(ds_mat='Ceftriaxona 1 g', ds_tipo='Medicamento', unidade_med='Frasco-ampola',
+                              cd_tuss='90000001', ds_pessoaj=empresa)
+        MatMed.objects.create(ds_mat='Luva de látex M', ds_tipo='Material Hospitalar', unidade_med='Caixa',
+                              cd_tuss='79000005', ds_pessoaj=empresa)
+
+    def carregar(self):
+        call_command('carregar_tabela_referencia_demo', stdout=StringIO())
+
+    def test_carrega_exemplo_do_documento_e_um_registro_por_insumo(self):
+        self.carregar()
+
+        exemplo = Registro.objects.get(codigo_fonte='BR-0001')
+        self.assertEqual((exemplo.cd_tuss, exemplo.preco, exemplo.uf), ('99999901', Decimal('1.85'), 'SP'))
+        self.assertEqual(Registro.objects.get(cd_tuss='90000001').fonte, Registro.FONTE_BRASINDICE)
+        self.assertEqual(Registro.objects.get(cd_tuss='79000005').fonte, Registro.FONTE_SIMPRO)
+        self.assertFalse(Registro.objects.filter(demonstracao=False).exists())
+
+    def test_rodar_de_novo_nao_duplica_e_mantem_o_preco(self):
+        self.carregar()
+        preco = Registro.objects.get(cd_tuss='90000001').preco
+        self.carregar()
+
+        self.assertEqual(Registro.objects.count(), 3)
+        self.assertEqual(Registro.objects.get(cd_tuss='90000001').preco, preco)

@@ -133,14 +133,19 @@ export default function CreditosPage() {
           <section className={`${CARTAO} p-5`} aria-labelledby="custos-titulo">
             <h2 id="custos-titulo" className="text-base font-semibold text-slate-900">Quanto custa cada ação</h2>
             <dl className="mt-3 divide-y divide-slate-100 text-sm">
-              <div className="flex justify-between gap-3 py-2.5">
-                <dt className="text-slate-600">Publicar um anúncio</dt>
-                <dd className="font-medium text-slate-900 tabular-nums">{rotuloCreditos(custos.publicacao)}</dd>
-              </div>
-              <div className="flex justify-between gap-3 py-2.5">
-                <dt className="text-slate-600">Gerar descrição com IA</dt>
-                <dd className="font-medium text-slate-900 tabular-nums">{rotuloCreditos(custos.ia)}</dd>
-              </div>
+              {([
+                ["Publicar um anúncio", custos.publicacao],
+                ["Gerar descrição com IA", custos.ia],
+                ["Recomendação de anúncios por IA", custos.recomendacao],
+                ["Análise de estoque com IA", custos.analiseEstoque],
+                ["Importar anúncios por planilha", custos.importacaoPlanilha],
+                ["Consultar tabela SIMPRO/Brasíndice", custos.tabelaReferencia],
+              ] as const).map(([acao, custo]) => (
+                <div key={acao} className="flex justify-between gap-3 py-2.5">
+                  <dt className="text-slate-600">{acao}</dt>
+                  <dd className="font-medium text-slate-900 tabular-nums whitespace-nowrap">{rotuloCreditos(custo)}</dd>
+                </div>
+              ))}
               <div className="flex justify-between gap-3 py-2.5">
                 <dt className="text-slate-600">Buscar, negociar e enviar propostas</dt>
                 <dd className="font-medium text-slate-900 whitespace-nowrap">Sem custo</dd>

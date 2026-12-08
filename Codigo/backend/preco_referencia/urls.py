@@ -4,5 +4,5 @@ from . import views
 
 urlpatterns = [
     path('catmat/sugestoes/', views.SugestoesCatmatView.as_view(), name='catmat-sugestoes'),
-    path('preco-referencia/', views.ConsultaPrecoReferenciaView.as_view(), name='preco-referencia'),
+    path('tabela-referencia/', views.ConsultaTabelaReferenciaView.as_view(), name='tabela-referencia'),
 ]

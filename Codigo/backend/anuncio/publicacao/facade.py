@@ -10,7 +10,7 @@ from django.db import transaction
 from anuncio.models import Anuncio
 from anuncio.planilha_modelo import DiretorPlanilhaModelo, PlanilhaModelo, PlanilhaXlsxBuilder
 from anuncio.publicacao.publicadores import (
-    PreVisualizadorPlanilha, PublicadorLote, PublicadorManual, ResultadoPublicacao,
+    PreVisualizadorPlanilha, PublicadorLote, PublicadorManual, PublicadorPlanilha, ResultadoPublicacao,
 )
 
 
@@ -27,8 +27,14 @@ class AnuncioFacade:
         return PreVisualizadorPlanilha(self._empresa).processar(arquivo)
 
     def publicar_lote(self, itens: list) -> list[Anuncio]:
+        """Vários anúncios de uma vez (ex.: sugestões da análise de estoque): custo por anúncio."""
         with transaction.atomic():
             return PublicadorLote(self._empresa).processar(itens).anuncios
+
+    def publicar_planilha(self, itens: list) -> list[Anuncio]:
+        """Anúncios confirmados na prévia da planilha: custo fixo por planilha."""
+        with transaction.atomic():
+            return PublicadorPlanilha(self._empresa).processar(itens).anuncios
 
     @staticmethod
     def baixar_modelo_planilha() -> PlanilhaModelo:

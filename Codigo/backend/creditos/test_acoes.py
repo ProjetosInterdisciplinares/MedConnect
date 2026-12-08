@@ -2,7 +2,10 @@
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from creditos.acoes import GerarDescricaoIA, PublicacaoEmLote, PublicarAnuncio
+from creditos.acoes import (
+    AnalisarEstoqueIA, ConsultarTabelaReferencia, GerarDescricaoIA, ImportarPlanilha, PublicacaoEmLote,
+    PublicarAnuncio, RecomendarAnunciosIA,
+)
 from creditos.carteira import CarteiraCreditos, PagamentoRecusadoError
 from creditos.models import PacoteCredito, TransacaoCredito
 from creditos.pagamento import GatewayPagamento, ResultadoPagamento
@@ -15,10 +18,21 @@ class GatewayQueRecusa(GatewayPagamento):
 
 
 class AcoesPagasTests(TestCase):
-    def test_custos(self):
-        self.assertEqual(PublicarAnuncio().custo(), 5)
-        self.assertEqual(GerarDescricaoIA().custo(), 1)
-        self.assertEqual(PublicacaoEmLote(PublicarAnuncio(), 4).custo(), 20)
+    def test_custos_da_tabela_de_creditos(self):
+        # Tabela de créditos do documento de estimativa de custos (1 crédito = R$ 0,25)
+        self.assertEqual(PublicarAnuncio().custo(), 10)
+        self.assertEqual(GerarDescricaoIA().custo(), 3)
+        self.assertEqual(RecomendarAnunciosIA().custo(), 12)
+        self.assertEqual(ConsultarTabelaReferencia().custo(), 60)
+        self.assertEqual(ImportarPlanilha().custo(), 60)
+        self.assertEqual(AnalisarEstoqueIA().custo(), 3)
+
+    def test_decorador_multiplica_pela_quantidade(self):
+        self.assertEqual(PublicacaoEmLote(PublicarAnuncio(), 3).custo(), 30)
+
+    def test_descricao_com_detalhe(self):
+        self.assertEqual(GerarDescricaoIA('Luva').descricao(), 'Geração de descrição com IA (Luva)')
+        self.assertEqual(GerarDescricaoIA().descricao(), 'Geração de descrição com IA')
 
     def test_decorador_mantem_o_codigo_da_acao(self):
         lote = PublicacaoEmLote(PublicarAnuncio(), 3)
@@ -39,17 +53,20 @@ class CarteiraTests(TestCase):
 
         custos = {c['codigo']: c['custo'] for c in api.get('/api/medconnect/creditos/custos/').json()}
 
-        self.assertEqual(custos, {'PUBLICAR_ANUNCIO': 5, 'IA_DESCRICAO': 1, 'PRECO_REFERENCIA': 15, 'IA_ANALISE_ESTOQUE': 3})
+        self.assertEqual(custos, {
+            'PUBLICAR_ANUNCIO': 10, 'IA_DESCRICAO': 3, 'IA_RECOMENDACAO': 12,
+            'TABELA_REFERENCIA': 60, 'IMPORTACAO_PLANILHA': 60, 'IA_ANALISE_ESTOQUE': 3,
+        })
 
     def test_debito_registra_a_funcionalidade(self):
         carteira = CarteiraCreditos(self.empresa)
-        carteira.comprar_pacote(PacoteCredito.objects.create(nome='P', quantidade_creditos=10, preco=1), 'PIX')
+        carteira.comprar_pacote(PacoteCredito.objects.create(nome='P', quantidade_creditos=20, preco=1), 'PIX')
 
         carteira.debitar(PublicacaoEmLote(PublicarAnuncio(), 2))
 
         self.assertEqual(carteira.saldo(), 0)
         debito = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='D')
-        self.assertEqual((debito.quantidade, debito.funcionalidade), (10, 'PUBLICAR_ANUNCIO'))
+        self.assertEqual((debito.quantidade, debito.funcionalidade), (20, 'PUBLICAR_ANUNCIO'))
 
     def test_pagamento_recusado_nao_credita(self):
         pacote = PacoteCredito.objects.create(nome='P', quantidade_creditos=10, preco=1)

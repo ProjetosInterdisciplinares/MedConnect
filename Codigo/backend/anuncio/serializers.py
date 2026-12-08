@@ -48,10 +48,6 @@ class AnuncioSerializer(serializers.ModelSerializer):
     )
     # E-mail e telefone do anunciante não são públicos: só são liberados
     # para o comprador depois que o vendedor aceita a proposta (NegociacaoSerializer).
-    is_recommended = serializers.BooleanField(
-        read_only=True,
-        default=False
-    )
     distancia_km = serializers.FloatField(
         read_only=True,
         default=None

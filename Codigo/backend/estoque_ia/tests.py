@@ -15,6 +15,7 @@ from openpyxl import Workbook, load_workbook
 from rest_framework.test import APIClient
 
 from creditos import services
+from creditos.acoes import PublicarAnuncio
 from creditos.models import TransacaoCredito
 from estoque_ia import tipos
 from estoque_ia.analise import MotorAnaliseEstoque
@@ -615,7 +616,7 @@ class PublicarSugestoesAPITests(TestCase):
 
         self.assertEqual(resp.status_code, 201, resp.content)
         self.assertEqual(resp.json()['total_criados'], 2)
-        self.assertEqual(self.saldo(), saldo_antes - 10)  # 5 créditos por anúncio
+        self.assertEqual(self.saldo(), saldo_antes - 2 * PublicarAnuncio.CUSTO)  # custo por anúncio, não fixo
         novo = MatMed.objects.get(cd_tuss='90001234')
         self.assertEqual((novo.ds_pessoaj, novo.unidade_med), (self.empresa, 'Ampola'))
         self.assertEqual(Anuncio.objects.filter(cd_pessoa_anunciante=self.empresa).count(), 2)

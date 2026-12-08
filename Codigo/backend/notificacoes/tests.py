@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 
 from anuncio.models import Anuncio, Negociacao
 from creditos import services
+from creditos.acoes import PublicarAnuncio
 from mat_med.models import MatMed
 from notificacoes.models import AlertaInteresse, Notificacao
 from pessoa_juridica.models import PessoaJuridica
@@ -80,10 +81,11 @@ class NegociacaoEAlertaTests(TestCase):
         self.assertEqual(mensagens(self.vendedor), [])
 
     def test_saldo_baixo(self):
-        services.adicionar_creditos(self.vendedor, 7, 'Compra', tipo='C')
-        services.debitar_creditos(self.vendedor, 5, 'Publicação')  # 7 → 2: abaixo de 5
+        custo = PublicarAnuncio.CUSTO
+        services.adicionar_creditos(self.vendedor, custo + 2, 'Compra', tipo='C')
+        services.debitar_creditos(self.vendedor, custo, 'Publicação')  # custo+2 → 2: abaixo do custo
         services.adicionar_creditos(self.vendedor, 1, 'Compra', tipo='C')
-        services.debitar_creditos(self.vendedor, 1, 'IA')          # 3 → 2: já estava abaixo
+        services.debitar_creditos(self.vendedor, 1, 'IA')              # 3 → 2: já estava abaixo
 
         avisos = [m for m in mensagens(self.vendedor) if 'não cobre' in m]
         self.assertEqual(len(avisos), 1)

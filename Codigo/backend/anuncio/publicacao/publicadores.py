@@ -19,7 +19,7 @@ from anuncio.publicacao.insumos import CatalogoInsumos
 from anuncio.publicacao.leitores import (
     DadosAnuncio, LeitorAnuncio, LeitorFormulario, LeitorLoteJson, LeitorPlanilhaXlsx,
 )
-from creditos.acoes import AcaoPaga, PublicacaoEmLote, PublicarAnuncio
+from creditos.acoes import AcaoPaga, ImportarPlanilha, PublicacaoEmLote, PublicarAnuncio
 from creditos.carteira import CarteiraCreditos
 from mat_med.models import MatMed
 
@@ -157,3 +157,10 @@ class PublicadorLote(PublicadorAnuncio):
 
     def criar_acao_paga(self, quantidade: int) -> AcaoPaga:
         return PublicacaoEmLote(PublicarAnuncio(), quantidade)
+
+
+class PublicadorPlanilha(PublicadorLote):
+    """Anúncios confirmados na prévia da planilha: custo fixo por planilha, qualquer que seja o tamanho."""
+
+    def criar_acao_paga(self, quantidade: int) -> AcaoPaga:
+        return ImportarPlanilha(f'{quantidade} anúncio(s)')

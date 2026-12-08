@@ -293,7 +293,7 @@ export default function FormInsumo() {
             onChange={(texto) => setInsumoForm((prev) => ({ ...prev, cd_catmat: texto.replace(/\D/g, "") }))}
           />
           <p className="mt-1 text-xs text-slate-500">
-            Sugerido pelo nome do insumo, a partir do catálogo do Governo Federal. Permite consultar o preço de referência em compras públicas.
+            Opcional. Sugerido pelo nome do insumo, a partir do catálogo de materiais do Governo Federal.
           </p>
         </div>
       </div>

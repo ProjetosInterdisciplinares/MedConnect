@@ -9,6 +9,8 @@ from rest_framework.test import APIClient
 
 from anuncio.models import Anuncio
 from creditos import services
+from creditos.acoes import ImportarPlanilha, PublicarAnuncio
+from creditos.models import TransacaoCredito
 from mat_med.models import MatMed
 from pessoa_juridica.models import PessoaJuridica
 
@@ -78,7 +80,7 @@ class PublicacaoManualTests(Base):
         dados.update(extra)
         return dados
 
-    def test_publica_e_cobra_cinco_creditos(self):
+    def test_publica_e_cobra_o_custo_da_publicacao(self):
         resp = self.api.post(self.URL, self.payload(), format='json')
 
         self.assertEqual(resp.status_code, 201, resp.content)
@@ -86,7 +88,7 @@ class PublicacaoManualTests(Base):
         self.assertEqual(anuncio.ie_status, 'A')
         self.assertEqual(anuncio.cd_pessoa_anunciante, self.empresa)
         self.assertEqual(anuncio.qtd_mat, 5)
-        self.assertEqual(self.saldo(), 45)
+        self.assertEqual(self.saldo(), 50 - PublicarAnuncio.CUSTO)
 
     def test_sem_saldo_retorna_402_e_nao_publica(self):
         pobre = criar_empresa(2)
@@ -177,7 +179,12 @@ class PreviaPlanilhaTests(Base):
 
 
 class PublicacaoLoteTests(Base):
+    """Publicação dos anúncios confirmados na prévia da planilha: custo fixo por planilha."""
     URL = '/api/medconnect/anuncio/bulk/publish/'
+
+    def setUp(self):
+        super().setUp()
+        services.adicionar_creditos(self.empresa, 50, 'Recarga do teste', tipo='C')  # saldo 100
 
     def publicar(self, itens):
         return self.api.post(self.URL, itens, format='json')
@@ -187,20 +194,31 @@ class PublicacaoLoteTests(Base):
 
         self.assertEqual(resp.status_code, 201, resp.content)
         self.assertEqual(resp.json()['total_criados'], 3)
-        self.assertEqual(self.saldo(), 35)
+        self.assertEqual(self.saldo(), 100 - ImportarPlanilha.CUSTO)
+        debito = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='D')
+        self.assertEqual((debito.quantidade, debito.funcionalidade), (ImportarPlanilha.CUSTO, 'IMPORTACAO_PLANILHA'))
         self.assertEqual(MatMed.objects.filter(ds_pessoaj=self.empresa, cd_tuss='1234').count(), 1)
         self.assertEqual(MatMed.objects.filter(ds_pessoaj=self.empresa, cd_tuss='999').count(), 1)
         anuncio = Anuncio.objects.get(pk=resp.json()['anuncios'][0]['nr_anuncio'])
         self.assertEqual((anuncio.ie_status, anuncio.cd_pessoa_anunciante), ('A', self.empresa))
         self.assertEqual(anuncio.dt_validade, date(2027, 6, 1))
 
+    def test_custo_nao_depende_do_tamanho_da_planilha(self):
+        resp = self.publicar([item_lote()] * 12)
+
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(self.saldo(), 100 - ImportarPlanilha.CUSTO)
+
     def test_sem_saldo(self):
-        resp = self.publicar([item_lote()] * 11)  # 55 créditos > 50
+        pobre = criar_empresa(2, saldo=ImportarPlanilha.CUSTO - 1)
+        self.api.force_authenticate(user=pobre)
+
+        resp = self.publicar([item_lote()])
 
         self.assertEqual(resp.status_code, 402)
         self.assertEqual(resp.json()['codigo'], 'SALDO_INSUFICIENTE')
-        self.assertEqual(resp.json()['custo_total'], 55)
-        self.assertFalse(Anuncio.objects.filter(cd_pessoa_anunciante=self.empresa).exists())
+        self.assertEqual(resp.json()['custo_total'], ImportarPlanilha.CUSTO)
+        self.assertFalse(Anuncio.objects.filter(cd_pessoa_anunciante=pobre).exists())
 
     def test_item_invalido_desfaz_tudo(self):
         resp = self.publicar([item_lote(), item_lote(qtd=None)])
@@ -208,7 +226,7 @@ class PublicacaoLoteTests(Base):
         self.assertEqual(resp.status_code, 400)
         self.assertIn('detalhes', resp.json())
         self.assertFalse(Anuncio.objects.filter(cd_pessoa_anunciante=self.empresa).exists())
-        self.assertEqual(self.saldo(), 50)
+        self.assertEqual(self.saldo(), 100)
 
     def test_lista_vazia(self):
         resp = self.publicar([])
@@ -243,14 +261,15 @@ class CatalogoTests(Base):
         self.vencido.refresh_from_db()
         self.assertEqual(self.vencido.ie_status, 'I')
 
-    def test_recomendados_primeiro(self):
+    def test_interesses_nao_mudam_o_catalogo_gratuito(self):
+        # A recomendação por IA é paga (POST /recomendacoes/); o catálogo continua por data
         self.empresa.interesses_ia = 'luva'
         self.empresa.save()
 
         resp = self.api.get(self.URL)
 
-        self.assertEqual(self.ids(resp), [self.luva.pk, self.soro.pk])
-        self.assertTrue(resp.json()[0]['is_recommended'])
+        self.assertEqual(self.ids(resp), [self.soro.pk, self.luva.pk])
+        self.assertNotIn('is_recommended', resp.json()[0])
 
     def test_filtro_por_nome(self):
         resp = self.api.get(self.URL, {'ds_mat': 'soro'})
