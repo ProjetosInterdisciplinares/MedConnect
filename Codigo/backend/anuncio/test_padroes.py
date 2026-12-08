@@ -65,6 +65,32 @@ class AnuncianteDefinidoPeloServidorTests(Base):
         self.assertEqual(self.saldo(), 50)
 
 
+class EdicaoComValoresInvalidosTests(Base):
+    """Editar o anúncio tem as mesmas regras da publicação: valor e quantidade positivos."""
+
+    def setUp(self):
+        super().setUp()
+        self.anuncio = Anuncio.objects.create(cd_mat=self.material, qtd_mat=5, val_base=Decimal('20'),
+                                              cd_pessoa_anunciante=self.empresa)
+        self.url = f'/api/medconnect/anuncio/{self.anuncio.nr_anuncio}/'
+
+    def test_recusa_valor_e_quantidade_nao_positivos(self):
+        for dados in ({'val_base': '-10.00'}, {'val_base': '0'}, {'qtd_mat': -3}, {'qtd_mat': 0}):
+            with self.subTest(dados=dados):
+                resp = self.api.patch(self.url, dados, format='json')
+                self.assertEqual(resp.status_code, 400, resp.content)
+
+        self.anuncio.refresh_from_db()
+        self.assertEqual((self.anuncio.val_base, self.anuncio.qtd_mat), (Decimal('20'), 5))
+
+    def test_aceita_valores_positivos(self):
+        resp = self.api.patch(self.url, {'val_base': '25.50', 'qtd_mat': 3}, format='json')
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.anuncio.refresh_from_db()
+        self.assertEqual((self.anuncio.val_base, self.anuncio.qtd_mat), (Decimal('25.50'), 3))
+
+
 class NegociacaoTests(Base):
     """Toda proposta passa pelo vendedor; a venda parcial ajusta o saldo restante."""
 

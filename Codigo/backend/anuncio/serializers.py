@@ -90,6 +90,18 @@ class AnuncioSerializer(serializers.ModelSerializer):
             dados.pop("val_minimo", None)
         return dados
 
+    # Na criação, o AnuncioBuilder já recusa valor e quantidade não positivos (com as mensagens
+    # mostradas na tela); na edição, o anúncio não passa pelo builder e a regra fica aqui.
+    def validate_val_base(self, value):
+        if self.instance is not None and value is not None and value <= 0:
+            raise serializers.ValidationError("O valor do lote deve ser maior que zero.")
+        return value
+
+    def validate_qtd_mat(self, value):
+        if self.instance is not None and value is not None and value <= 0:
+            raise serializers.ValidationError("A quantidade deve ser maior que zero.")
+        return value
+
     def validate_val_minimo(self, value):
         if value is not None and value <= 0:
             raise serializers.ValidationError("O valor mínimo deve ser maior que zero.")
