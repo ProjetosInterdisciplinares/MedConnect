@@ -1,6 +1,9 @@
-# 🏥 MedConnect
+# MedConnect 🩺 
 
 Plataforma B2B de negociação de materiais e medicamentos hospitalares.
+
+<img width="867" height="291" alt="MedConnect_CapaDoGitHub" src="https://github.com/user-attachments/assets/ce175ef0-15cd-4e55-bec7-1fb48504f748" />
+
 
 ---
 
@@ -8,40 +11,41 @@ Plataforma B2B de negociação de materiais e medicamentos hospitalares.
 
 O **MedConnect** é uma plataforma digital desenvolvida para conectar empresas do setor da saúde em um ambiente centralizado, seguro e eficiente para negociação de materiais e medicamentos hospitalares.
 
-A plataforma atua como um marketplace B2B, permitindo que empresas compradoras e vendedoras:
+A plataforma atua como um marketplace B2B, permitindo que empresas compradoras e anunciantes:
 
 * Cadastrem ou busquem por materiais, medicamentos e produtos hospitalares;
 * Publiquem anúncios para negociação;
 * Busquem produtos disponíveis no marketplace;
 * Enviem propostas comerciais (iniciando uma negociação);
-* Utilizem Inteligência Artificial para auxiliar na criação de anúncios.
+* Utilizem Inteligência Artificial para auxiliar e facilitar alguns processos.
   
 O principal objetivo da plataforma é promover uma gestão mais inteligente dos recursos hospitalares, reduzindo desperdícios e facilitando a circulação de insumos entre instituições de saúde.
-Além do impacto econômico, o projeto também está alinhado ao Objetivo de Desenvolvimento Sustentável número 9 da ONU, que incentiva a inovação e o desenvolvimento de infraestruturas resilientes e sustentáveis.
+Além do impacto econômico, o projeto também está alinhado ao Objetivo de Desenvolvimento Sustentável (ODS) número 9 da ONU, que incentiva a inovação e o desenvolvimento de infraestruturas resilientes e sustentáveis.
 
 ---
 ## 👥 Perfis de Usuário
 
 **Administrador:** Responsável pelo gerenciamento geral da plataforma, incluindo controle de usuários e operações do sistema.
 
-**Empresa Vendedora:** Empresa responsável pelo cadastro de insumos e publicação de anúncios para negociação na plataforma.
+**Empresa Anunciante:** Empresa responsável pelo cadastro de insumos e publicação de anúncios para negociação na plataforma.
 
-**Empresa Compradora:** Empresa que busca produtos disponíveis no marketplace, podendo demonstrar interesse e iniciar negociações com as empresas vendedoras.
+**Empresa Compradora:** Empresa que busca produtos disponíveis no marketplace, podendo demonstrar interesse e iniciar negociações com as empresas Anunciantes.
+
+(Uma mesma empresa pode ser Compradora e Anunciante).
 
 ---
 ## 🔄 Fluxo Básico de Uso
 1. A empresa realiza seu cadastro e solicita seu credenciamento para utilizar a plataforma;
 2. Um usuário administrador aprova a solicitação de credenciamento da empresa;
 3. A empresa efetua login utilizando CNPJ e senha;
-4. Empresas vendedoras cadastram insumos, lotes e fabricantes;
-5. Empresas vendedoras publicam anúncios no marketplace;
-6. Empresas compradoras pesquisam produtos disponíveis;
+4. Empresas anunciantes cadastram seus insumos e publicam anúncios;
+5. Empresas compradoras pesquisam por produtos;
 7. A empresa compradora demonstra interesse em um anúncio enviando uma proposta direta ou personalizada;
-8. A empresa vendedora analisa a proposta recebida;
+8. A empresa anunciante analisa a proposta recebida;
 9. A proposta pode ser aceita ou recusada;
-10. Após o aceite, as empresas realizam a negociação diretamente entre si;
+10. Após o aceite, as empresas são redirecionadas para conversarem entre si;
 11. A negociação é concluída externamente à plataforma.
-12. A empresa vendedora altera manualmente o status do anuncio para marca-lo como finalizado.
+12. A empresa anunciante altera manualmente o status do anuncio para marca-lo como finalizado.
 ---
 
 ## ✨ Funcionalidades Implementadas
@@ -57,9 +61,6 @@ Além do impacto econômico, o projeto também está alinhado ao Objetivo de Des
 
 * Cadastro de materiais
 * Cadastro de medicamentos
-* Cadastro de produtos
-* Cadastro de fabricantes
-* Cadastro de Lotes
 
 ### Marketplace
 
@@ -79,18 +80,20 @@ Além do impacto econômico, o projeto também está alinhado ao Objetivo de Des
 
 ### Inteligência Artificial
 
-* Integração com Google Gemini;
-* Possibilidade de geração de descrições de anúncios com IA (permitindo alteração do escrito).
+* Integração com Google Gemini
+* Possibilidade de geração de descrições de anúncios com IA (permitindo alteração do escrito)
+* Auxílio na recomendação de anúncios.
 
 ---
 
 ## 🛡️ Regras de Negócio
 
+* Apenas empresas com autorização serão aceitas para utilizar a plataforma;
 * Apenas empresas cadastradas podem acessar o sistema;
 * O cadastro exige CNPJ válido;
 * Cada anúncio pode conter apenas um tipo de produto;
 * Lotes vencidos são automaticamente inativados no momento da publicação do anúncio;
-* Materiais e medicamentos exigem códigos de referência (TISS, TUSS, Simpro e Brasíndice).
+* Materiais e medicamentos exigem o código de referência TUSS.
 
 ---
 
@@ -132,30 +135,49 @@ Além do impacto econômico, o projeto também está alinhado ao Objetivo de Des
 ```text
 MedConnect
 │
-├── backend
-│   ├── anuncio
-│   ├── autenticacao
-│   ├── fabricante
-│   ├── lote
-│   ├── marca
-│   ├── material
-│   ├── pessoa_juridica
-│   └── ...
+├── Codigo
+│   ├── backend                 # API Django + Django REST Framework
+│   │   ├── app                 # Configurações do projeto (settings, urls)
+│   │   ├── authentication      # Login com JWT e controle de acesso
+│   │   ├── pessoa_juridica     # Empresas, validação de CNPJ e credenciamento
+│   │   ├── mat_med             # Materiais e medicamentos
+│   │   ├── anuncio             # Anúncios, catálogo, negociações e anúncio em massa
+│   │   ├── creditos            # Carteira, pacotes e transações de créditos
+│   │   ├── notificacoes        # Notificações e alertas de interesse
+│   │   ├── preco_referencia    # Consulta de preços de referência
+│   │   ├── estoque_ia          # Análise de estoque com IA
+│   │   ├── gemini_api          # Integração com a API do Google Gemini
+│   │   ├── statistics_api      # Estatísticas da plataforma
+│   │   ├── manage.py
+│   │   ├── requirements.txt
+│   │   └── .env.example
+│   │
+│   ├── frontend                # Aplicação Next.js + React + TypeScript
+│   │   ├── public
+│   │   └── src
+│   │       ├── app             # Rotas (páginas públicas e privadas)
+│   │       ├── components      # Componentes reutilizáveis
+│   │       ├── hooks           # Hooks customizados
+│   │       ├── lib             # Utilitários e autenticação
+│   │       ├── server          # Chamadas à API
+│   │       └── types           # Tipos TypeScript
+│   │
+│   └── render.yaml             # Configuração de deploy
 │
-├── frontend
-│   ├── app
-│   ├── components
-│   ├── server
-│   ├── types
-│   └── ...
+├── Documentacao                # Diagramas, TAP, EAP, matriz de risco e protótipos
+│   ├── docs
+│   ├── analise-estoque         # Planilhas de exemplo
+│   └── DiagramaDeRede_PDM
 │
+├── LICENSE
 └── README.md
+```
 ```
 
 ---
-## 🚀 Como Executar o Projeto
 
----
+## 🚀 Como Executar o Projeto
+Entre na pasta backend do projeto: 
 
 ## ⚙️ Pré-requisitos
 Antes de iniciar o projeto, instale:
@@ -163,7 +185,6 @@ Antes de iniciar o projeto, instale:
 * PostgreSQL
 * Node.js 20 ou superior
 * Git
----
 
 ### 1. Clonar o Repositório
 
@@ -177,15 +198,12 @@ Entre na pasta do projeto:
 cd MedConnect
 ```
 
----
-
 ## 🐍 Configuração do Ambiente Virtual
 Entre na pasta backend do projeto: 
 
 ```bash
 cd backend
 ```
-
 ### 2. Criar Ambiente Virtual
 
 #### Windows
@@ -354,29 +372,22 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ## 📸 Telas do Sistema
 
 ### Landing Page
-![Landing Page da plataforma](docs/images/landing_page_1.png)
-![Landing Page da plataforma](docs/images/landing_page_2.png)
-![Landing Page da plataforma](docs/images/landing_page_3.png)
+
 
 ### Login / Solicitação de Credenciamento
 
-![Tela de Login](docs/images/login.png)
 
 ### Catálogo / Vitrine de produtos disponiveis
 
-![Marketplace](docs/images/Catalogo.png)
 
 ### Publicar Anúncio
 
-![Cadastro de Anúncios](docs/images/publicarAnuncio.png)
-
 
 ## 📌 Status do Projeto
-
-Projeto em desenvolvimento para fins acadêmicos e demonstração de conceito.
+Projeto desenvolvido como Projeto Interdisciplinar IV (PIIV), com foco na otimização das negociações B2B de materiais e medicamentos hospitalares, promovendo sustentabilidade e redução de desperdícios no setor da saúde.
+O software deste projeto caracteriza-se por uma versão demonstrável da plataforma B2B MedConnect para empresas do setor hospitalar, contemplando as funcionalidades de cadastro e autenticação de empresas, gerenciamento de produtos e anúncios e fluxo de negociação, sob responsabilidade da equipe de desenvolvimento do PI.
 
 ---
 
 ## 👨‍💻 Desenvolvido por
-
-Projeto desenvolvido como Trabalho de Conclusão de Curso (TCC), com foco na otimização das negociações B2B de materiais e medicamentos hospitalares, promovendo sustentabilidade e redução de desperdícios no setor da saúde.
+Ana Carolina dos Santos Simões, Andressa Fernanda Fernandes, Beatriz Barros Rodrigues Pereira, Felipe Leme do Prado, Laynne Maria da Silva e Maria Gabriela Bonatto.
