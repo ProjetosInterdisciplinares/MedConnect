@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/field"
 import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { authSchema, resetPasswordSchema } from "../schema"
+import { adminAuthSchema, authSchema, resetPasswordSchema } from "../schema"
 import { formatCNPJ, formatNumeroEndereco, formatTelefone } from "@/lib/format/format-document"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { useRouter } from "next/navigation"
 import servicesAuth from "@/server/(POST)-auth"
 import servicesPasswordReset from "@/server/(POST)-password-reset"
+import servicesAdminAuth from "@/server/(POST)-admin-auth"
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,6 +34,7 @@ import {
   HelpCircle,
   AlertCircle,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react"
 import { AuthManager } from "@/lib/AuthManager"
 import { registerSchema } from "../schema"
@@ -102,7 +104,9 @@ export default function Form(): JSX.Element {
   const [isSubmit, startSubmit] = useTransition()
   const [isRightPanelActive, setIsRightPanelActive] = useState(false)
   const [isForgotPasswordPanelActive, setIsForgotPasswordPanelActive] = useState(false)
+  const [isAdminLoginActive, setIsAdminLoginActive] = useState(false)
   const [showLoginPassword, setShowLoginPassword] = useState(false)
+  const [showAdminPassword, setShowAdminPassword] = useState(false)
   const [showRegisterPassword, setShowRegisterPassword] = useState(false)
   const [showResetNewPassword, setShowResetNewPassword] = useState(false)
   const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false)
@@ -119,6 +123,14 @@ export default function Form(): JSX.Element {
     resolver: zodResolver(authSchema),
     defaultValues: {
       cnpj: "",
+      password: ""
+    },
+  })
+
+  const adminForm = useForm<z.infer<typeof adminAuthSchema>>({
+    resolver: zodResolver(adminAuthSchema),
+    defaultValues: {
+      email: "",
       password: ""
     },
   })
@@ -239,6 +251,39 @@ export default function Form(): JSX.Element {
         toast.error("Erro de conexão", { description: msg })
       }
     })
+  }
+
+  const onSubmitAdmin = (data: z.infer<typeof adminAuthSchema>): void => {
+    setLoginError(null)
+    startSubmit(async () => {
+      try {
+        const response = await servicesAdminAuth(data)
+
+        if ("isError" in response) {
+          const msg = response.status === 401
+            ? "E-mail ou senha inválidos."
+            : response.message || "Não foi possível autenticar."
+          setLoginError(msg)
+          toast.error("Erro ao entrar", { description: msg })
+          return
+        }
+
+        AuthManager.getInstance().setAuth(response.id, response.access)
+        localStorage.setItem("cnpj", response.cnpj)
+        router.push("/admin-painel/credenciamentos")
+      } catch {
+        const msg = "Erro de conexão com o servidor. Tente novamente."
+        setLoginError(msg)
+        toast.error("Erro de conexão", { description: msg })
+      }
+    })
+  }
+
+  const alternarAcessoAdmin = (ativo: boolean): void => {
+    setIsAdminLoginActive(ativo)
+    setLoginError(null)
+    form.reset()
+    adminForm.reset()
   }
 
   const onRegister = (data: z.infer<typeof registerSchema>): void => {
@@ -640,7 +685,105 @@ export default function Form(): JSX.Element {
           >
             <div className="flex flex-col items-center justify-start h-full px-8 py-6 text-center bg-white overflow-y-auto">
               <div className="w-full max-w-[340px] my-auto">
-                {!isForgotPasswordPanelActive ? (
+                {isAdminLoginActive ? (
+                  <>
+                    <div className="mb-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                      <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl mb-3"
+                        style={{ background: "linear-gradient(135deg, var(--brand-navy), var(--brand-header))" }}
+                      >
+                        <ShieldCheck className="w-6 h-6 text-white" />
+                      </div>
+                      <h1 className="font-bold text-2xl text-heading">Acesso administrativo</h1>
+                      <p className="text-sm text-slate-500 mt-1">Área restrita à equipe MedConnect.</p>
+                    </div>
+
+                    {loginError && (
+                      <div className="flex items-start gap-2.5 mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-left animate-in fade-in slide-in-from-top-2 duration-300">
+                        <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
+                        <p className="text-sm text-red-700">{loginError}</p>
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={adminForm.handleSubmit(onSubmitAdmin)}
+                      className="w-full flex flex-col gap-3.5 animate-in fade-in slide-in-from-bottom-3 duration-500"
+                      noValidate
+                    >
+                      {/* E-mail Admin */}
+                      <div className="flex flex-col gap-1 text-left">
+                        <RequiredLabel htmlFor="admin-email">E-mail</RequiredLabel>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-subtle pointer-events-none" />
+                          <Input
+                            id="admin-email"
+                            type="email"
+                            autoComplete="username"
+                            disabled={isSubmit}
+                            placeholder="admin@medconnect.com.br"
+                            className={inputCls(!!adminForm.formState.errors.email, "w-full pl-10")}
+                            {...adminForm.register("email", {
+                              onChange: () => setLoginError(null)
+                            })}
+                          />
+                        </div>
+                        <MensagemErro msg={adminForm.formState.errors.email?.message} />
+                      </div>
+
+                      {/* Senha Admin */}
+                      <div className="flex flex-col gap-1 text-left">
+                        <RequiredLabel htmlFor="admin-password">Senha</RequiredLabel>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-subtle pointer-events-none" />
+                          <Input
+                            id="admin-password"
+                            type={showAdminPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            disabled={isSubmit}
+                            placeholder="Sua senha"
+                            className={inputCls(!!adminForm.formState.errors.password, "w-full pl-10 pr-10")}
+                            {...adminForm.register("password", {
+                              onChange: () => setLoginError(null)
+                            })}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminPassword(!showAdminPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-subtle hover:text-slate-600 transition-colors"
+                            aria-label={showAdminPassword ? "Ocultar senha" : "Mostrar senha"}
+                          >
+                            {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        <MensagemErro msg={adminForm.formState.errors.password?.message} />
+                      </div>
+
+                      <div className="flex flex-col gap-2 mt-2">
+                        <Button
+                          type="submit"
+                          disabled={isSubmit}
+                          className="w-full rounded-xl text-white font-semibold text-sm py-3.5 h-12 flex items-center justify-center transition-all duration-300 hover:shadow-lg active:scale-[0.98]"
+                          style={{ background: "linear-gradient(135deg, var(--brand-navy), var(--brand-header))", boxShadow: "0 4px 15px rgba(23, 37, 84, 0.2)" }}
+                        >
+                          {isSubmit ? (
+                            <span className="flex items-center gap-2">Entrando... <Spinner className="w-4 h-4" /></span>
+                          ) : (
+                            <span className="flex items-center gap-2">Entrar <ArrowRight className="w-4 h-4" /></span>
+                          )}
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={isSubmit}
+                          onClick={() => alternarAcessoAdmin(false)}
+                          className="text-sm font-semibold text-slate-500 hover:text-main py-2 transition-colors disabled:opacity-50"
+                        >
+                          <ArrowLeft className="w-4 h-4" /> Voltar para o login de empresas
+                        </Button>
+                      </div>
+                    </form>
+                  </>
+                ) : !isForgotPasswordPanelActive ? (
                   <>
                     <div className="mb-5">
                       <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl mb-3"
@@ -766,6 +909,17 @@ export default function Form(): JSX.Element {
                     >
                       Não tem conta? Cadastre-se
                     </button>
+
+                    <div className="mt-6 pt-4 border-t border-border">
+                      <button
+                        type="button"
+                        onClick={() => alternarAcessoAdmin(true)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-blue-700 transition-colors"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        Acesso administrativo
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <>

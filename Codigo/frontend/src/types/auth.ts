@@ -11,8 +11,14 @@ export interface AuthLoginRequest {
 export interface AuthLoginResponse {
   id: number
   cnpj: string
+  is_admin: boolean
   access: string
   refresh: string
+}
+
+export interface AdminLoginRequest {
+  email: string
+  password: string
 }
 
 export interface AuthRegisterRequest {

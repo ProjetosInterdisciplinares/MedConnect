@@ -9,6 +9,30 @@ from pessoa_juridica.models import PessoaJuridica
 from pessoa_juridica.serializers import CadastroEmpresaSerializer
 
 
+def _credenciais_invalidas():
+    return Response(
+        {"error": "Credenciais inválidas"},
+        status=status.HTTP_401_UNAUTHORIZED
+    )
+
+
+def _resposta_com_token(user):
+    # A empresa não é um User do Django, por isso o token é montado à mão
+    refresh = RefreshToken()
+    refresh["cnpj"] = user.nr_cnpj
+    refresh["id"] = user.cd_pessoaj
+    refresh["name"] = user.nm_pessoaj
+    refresh["is_admin"] = user.is_admin
+
+    return Response({
+        "id": user.cd_pessoaj,
+        "cnpj": user.nr_cnpj,
+        "is_admin": user.is_admin,
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+    })
+
+
 @api_view(['POST'])
 def login(request):
     cnpj = request.data.get('cnpj')
@@ -20,20 +44,13 @@ def login(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    user = PessoaJuridica.objects.filter(nr_cnpj=limpar_cnpj(cnpj)).first()
+    # Contas administrativas entram só pelo acesso administrativo (login/admin)
+    user = PessoaJuridica.objects.filter(nr_cnpj=limpar_cnpj(cnpj), is_admin=False).first()
 
-    if not user:
-        return Response(
-            {"error": "Credenciais inválidas"},
-            status=status.HTTP_401_UNAUTHORIZED
-        )
-        
     # Verifica a senha criptografada.
-    if not check_password(password, user.senha_pj):
-        return Response(
-            {"error": "Credenciais inválidas"},
-            status=status.HTTP_401_UNAUTHORIZED
-        )
+    if not user or not check_password(password, user.senha_pj):
+        return _credenciais_invalidas()
+
     if user.status == "PENDENTE":
         return Response(
             {
@@ -49,20 +66,27 @@ def login(request):
             },
             status=status.HTTP_403_FORBIDDEN
         )
-    # A empresa não é um User do Django, por isso o token é montado à mão
-    refresh = RefreshToken()
-    refresh["cnpj"] = user.nr_cnpj
-    refresh["id"] = user.cd_pessoaj
-    refresh["name"] = user.nm_pessoaj
-    refresh["is_admin"] = user.is_admin
 
-    return Response({
-    "id": user.cd_pessoaj,
-    "cnpj": user.nr_cnpj,
-    "is_admin": user.is_admin,
-    "access": str(refresh.access_token),
-    "refresh": str(refresh),
-    })
+    return _resposta_com_token(user)
+
+
+@api_view(['POST'])
+def login_admin(request):
+    email = (request.data.get('email') or '').strip()
+    password = request.data.get('password')
+
+    if not email or not password:
+        return Response(
+            {"error": "E-mail e senha são obrigatórios"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    user = PessoaJuridica.objects.filter(email_pj__iexact=email, is_admin=True).first()
+
+    if not user or not check_password(password, user.senha_pj) or user.status != "ATIVA":
+        return _credenciais_invalidas()
+
+    return _resposta_com_token(user)
 
 @api_view(['POST'])
 def register(request):

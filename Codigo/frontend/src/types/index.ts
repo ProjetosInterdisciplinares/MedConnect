@@ -2,6 +2,7 @@ export type {
   AuthProps,
   AuthLoginRequest,
   AuthLoginResponse,
+  AdminLoginRequest,
   AuthRegisterRequest,
   AuthRegisterResponse,
   TokenObtainPairRequest,
