@@ -268,7 +268,6 @@ export default function AnuncioDetalhePage() {
     { rotulo: "TUSS", codigo: "TUSS" as const, valor: material?.cd_tuss },
     { rotulo: "SIMPRO", codigo: "SIMPRO" as const, valor: material?.cd_simpro },
     { rotulo: "Brasíndice", codigo: "BRASINDICE" as const, valor: material?.cd_brasindice },
-    { rotulo: "CATMAT", codigo: "CATMAT" as const, valor: material?.cd_catmat },
   ]
 
   return (
@@ -340,7 +339,7 @@ export default function AnuncioDetalhePage() {
           <section className={`${CARTAO} p-5`}>
             <h2 className="text-base font-semibold text-slate-900">Códigos de referência</h2>
             <p className="mt-0.5 text-xs text-slate-500">Identificação do insumo nas tabelas de faturamento.</p>
-            <dl className="mt-4 grid grid-cols-2 md:grid-cols-4 rounded-lg border border-slate-200 divide-x divide-y md:divide-y-0 divide-slate-200 overflow-hidden">
+            <dl className="mt-4 grid grid-cols-1 sm:grid-cols-3 rounded-lg border border-slate-200 divide-x divide-y md:divide-y-0 divide-slate-200 overflow-hidden">
               {codigos.map((c) => (
                 <div key={c.rotulo} className="px-4 py-3 min-w-0">
                   <dt className="flex items-center gap-1 text-xs text-slate-500">{c.rotulo} <InfoCodigo codigo={c.codigo} /></dt>

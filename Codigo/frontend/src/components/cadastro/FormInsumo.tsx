@@ -28,9 +28,7 @@ import InputField from "./InputField"
 import { CreateMatMedForm } from "@/types"
 
 import servicesCreateMatMed from "@/server/(POST)-mat-med"
-import servicesGetCatmatSugestoes from "@/server/(GET)-catmat-sugestoes"
 import { AuthManager } from "@/lib/AuthManager"
-import CampoSugestoes, { Sugestao } from "@/components/ui/campo-sugestoes"
 import InfoCodigo from "@/components/ui/info-codigo"
 import { UNIDADES_MEDIDA } from "@/lib/format/unidade"
 
@@ -44,7 +42,6 @@ export default function FormInsumo() {
     cd_tuss: "",
     cd_simpro: "",
     cd_brasindice: "",
-    cd_catmat: "",
   })
 
   const [isSuccessOpen, setIsSuccessOpen] = useState(false)
@@ -53,30 +50,11 @@ export default function FormInsumo() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  const [sugestoesCatmat, setSugestoesCatmat] = useState<Sugestao[]>([])
-
   /* ─── Nome vindo da análise de estoque com IA (?nome=) ─── */
   useEffect(() => {
     const nome = new URLSearchParams(window.location.search).get("nome")?.trim()
     if (nome) setInsumoForm((prev) => (prev.ds_mat ? prev : { ...prev, ds_mat: nome.slice(0, 255) }))
   }, [])
-
-  /* ─── CATMAT sugerido a partir do nome e da categoria digitados ─── */
-  useEffect(() => {
-    const nome = insumoForm.ds_mat?.trim() || ""
-    if (nome.length < 3) {
-      setSugestoesCatmat([])
-      return
-    }
-    const espera = setTimeout(() => {
-      servicesGetCatmatSugestoes(nome, insumoForm.ds_tipo).then((resposta) => {
-        if (Array.isArray(resposta)) {
-          setSugestoesCatmat(resposta.map((s) => ({ valor: s.codigo, detalhe: s.descricao })))
-        }
-      })
-    }, 400)
-    return () => clearTimeout(espera)
-  }, [insumoForm.ds_mat, insumoForm.ds_tipo])
 
   useEffect(() => {
     const userId = AuthManager.getInstance().getUserId() || 0
@@ -126,7 +104,6 @@ export default function FormInsumo() {
       cd_tuss: "",
       cd_simpro: "",
       cd_brasindice: "",
-      cd_catmat: "",
     }))
   }
 
@@ -279,23 +256,6 @@ export default function FormInsumo() {
             }))
           }
         />
-
-        <div className="md:col-span-3">
-          <CampoSugestoes
-            label="Código CATMAT"
-            icon={Hash}
-            ajuda={<InfoCodigo codigo="CATMAT" />}
-            placeholder={sugestoesCatmat.length ? "Escolha uma sugestão ou digite o código" : "Ex: 439630"}
-            value={insumoForm.cd_catmat || ""}
-            maxLength={9}
-            sugestoes={sugestoesCatmat}
-            mostrarComCampoVazio
-            onChange={(texto) => setInsumoForm((prev) => ({ ...prev, cd_catmat: texto.replace(/\D/g, "") }))}
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Opcional. Sugerido pelo nome do insumo, a partir do catálogo de materiais do Governo Federal.
-          </p>
-        </div>
       </div>
       </fieldset>
 

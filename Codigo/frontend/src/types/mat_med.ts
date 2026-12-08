@@ -10,7 +10,6 @@ export interface MatMed {
   cd_tuss: string
   cd_simpro?: string | null
   cd_brasindice?: string | null
-  cd_catmat?: string | null
 }
 
 export interface CreateMatMedForm {
@@ -24,12 +23,6 @@ export interface CreateMatMedForm {
   cd_tuss: string
   cd_simpro?: string
   cd_brasindice?: string
-  cd_catmat?: string
-}
-
-export interface SugestaoCatmat {
-  codigo: string
-  descricao: string
 }
 
 /** Um registro das tabelas SIMPRO/Brasíndice (na demonstração, valores fictícios). */

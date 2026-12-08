@@ -21,7 +21,7 @@ export type {
 	ItemVerificacao,
 } from './pessoa_juridica'
 export type {
-  MatMed, CreateMatMedForm, UpdateMatMedForm, SugestaoCatmat, ConsultaTabelaReferencia, RegistroTabelaReferencia,
+  MatMed, CreateMatMedForm, UpdateMatMedForm, ConsultaTabelaReferencia, RegistroTabelaReferencia,
 } from './mat_med'
 
 export type { Negociacao, CreateNegociacaoForm, UpdateNegociacaoForm, StatusNegociacao, MotivoRecusa } from './negociacao'
