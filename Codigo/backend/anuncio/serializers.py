@@ -48,10 +48,6 @@ class AnuncioSerializer(serializers.ModelSerializer):
     )
     # E-mail e telefone do anunciante não são públicos: só são liberados
     # para o comprador depois que o vendedor aceita a proposta (NegociacaoSerializer).
-    is_recommended = serializers.BooleanField(
-        read_only=True,
-        default=False
-    )
     distancia_km = serializers.FloatField(
         read_only=True,
         default=None
@@ -93,6 +89,18 @@ class AnuncioSerializer(serializers.ModelSerializer):
         if getattr(user, "pk", None) != instance.cd_pessoa_anunciante_id:
             dados.pop("val_minimo", None)
         return dados
+
+    # Na criação, o AnuncioBuilder já recusa valor e quantidade não positivos (com as mensagens
+    # mostradas na tela); na edição, o anúncio não passa pelo builder e a regra fica aqui.
+    def validate_val_base(self, value):
+        if self.instance is not None and value is not None and value <= 0:
+            raise serializers.ValidationError("O valor do lote deve ser maior que zero.")
+        return value
+
+    def validate_qtd_mat(self, value):
+        if self.instance is not None and value is not None and value <= 0:
+            raise serializers.ValidationError("A quantidade deve ser maior que zero.")
+        return value
 
     def validate_val_minimo(self, value):
         if value is not None and value <= 0:

@@ -13,8 +13,9 @@ from rest_framework.test import APIClient
 
 from anuncio.models import Anuncio
 from creditos import services
+from creditos.acoes import GerarDescricaoIA, RecomendarAnunciosIA
 from creditos.models import TransacaoCredito
-from gemini_api.assistente import AssistenteIAFacade
+from gemini_api.assistente import AssistenteIAFacade, SemInteressesError
 from gemini_api.provedores import GeminiAdapter, IAIndisponivelError, ProvedorIA, RespostaInvalidaIAError
 from mat_med.models import MatMed
 from pessoa_juridica.models import PessoaJuridica
@@ -88,14 +89,14 @@ class GerarDescricaoTests(BaseIATests):
         return dados
 
     @patch(CLIENTE_GENAI)
-    def test_gera_texto_e_cobra_um_credito(self, cliente):
+    def test_gera_texto_e_cobra_ao_gerar(self, cliente):
         simular_resposta(cliente, 'Luvas lacradas disponíveis para repasse.')
 
         resp = self.api.post(self.URL, self.payload(), format='json')
 
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()['texto_sugerido'], 'Luvas lacradas disponíveis para repasse.')
-        self.assertEqual(self.saldo(), 9)
+        self.assertEqual(self.saldo(), 10 - GerarDescricaoIA.CUSTO)
         transacao = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='D')
         self.assertEqual(transacao.funcionalidade, 'IA_DESCRICAO')
         self.assertEqual(transacao.referencia, f'MAT-{self.material.cd_mat}')
@@ -206,6 +207,99 @@ class BuscaSemanticaTests(BaseIATests):
         self.assertEqual(resp.status_code, 400)
 
 
+class RecomendacaoTests(BaseIATests):
+    """Recomendação inteligente por IA: paga, cobrada só quando a IA recomenda algo."""
+    URL = '/api/medconnect/recomendacoes/'
+
+    def setUp(self):
+        super().setUp()
+        services.adicionar_creditos(self.empresa, 20, 'Recarga do teste', tipo='C')  # saldo 30
+        self.empresa.interesses_ia = 'seringa, luva'
+        self.empresa.save()
+        self.vendedor = criar_empresa(3)
+        material = MatMed.objects.create(ds_mat='Seringa 10ml', cd_tuss='87654321', ds_pessoaj=self.vendedor)
+        validade = date.today() + timedelta(days=60)
+        self.a1, self.a2 = [
+            Anuncio.objects.create(cd_mat=material, qtd_mat=5, val_base=Decimal('20'),
+                                   cd_pessoa_anunciante=self.vendedor, dt_validade=validade)
+            for _ in range(2)
+        ]
+        self.proprio = Anuncio.objects.create(cd_mat=material, qtd_mat=5, val_base=Decimal('20'),
+                                              cd_pessoa_anunciante=self.empresa, dt_validade=validade)
+
+    @patch(CLIENTE_GENAI)
+    def test_recomenda_na_ordem_da_ia_e_cobra(self, cliente):
+        simular_resposta(cliente, f'{{"resultados": [{self.a2.pk}, {self.proprio.pk}, {self.a1.pk}, 999]}}')
+
+        resp = self.api.post(self.URL, format='json')
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()['anuncios'], [self.a2.pk, self.a1.pk])
+        self.assertEqual(self.saldo(), 30 - RecomendarAnunciosIA.CUSTO)
+        debito = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='D')
+        self.assertEqual(debito.funcionalidade, 'IA_RECOMENDACAO')
+        prompt = cliente.return_value.models.generate_content.call_args.kwargs['contents']
+        self.assertIn('seringa, luva', prompt)
+
+    @patch(CLIENTE_GENAI)
+    def test_sem_recomendacao_nao_cobra(self, cliente):
+        simular_resposta(cliente, '{"resultados": []}')
+
+        resp = self.api.post(self.URL, format='json')
+
+        self.assertEqual(resp.json()['anuncios'], [])
+        self.assertEqual(self.saldo(), 30)
+
+    @patch(CLIENTE_GENAI)
+    def test_sem_interesses_nao_chama_a_ia(self, cliente):
+        self.empresa.interesses_ia = ''
+        self.empresa.save()
+
+        resp = self.api.post(self.URL, format='json')
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertTrue(resp.json()['sem_interesses'])
+        cliente.return_value.models.generate_content.assert_not_called()
+
+    @patch(CLIENTE_GENAI)
+    def test_sem_saldo_retorna_402_e_nao_chama_a_ia(self, cliente):
+        pobre = criar_empresa(4, saldo=RecomendarAnunciosIA.CUSTO - 1, interesses='seringa')
+        self.api.force_authenticate(user=pobre)
+
+        resp = self.api.post(self.URL, format='json')
+
+        self.assertEqual(resp.status_code, 402)
+        self.assertTrue(resp.json()['saldo_insuficiente'])
+        cliente.return_value.models.generate_content.assert_not_called()
+
+    @patch(CLIENTE_GENAI)
+    def test_ia_indisponivel_nao_cobra(self, cliente):
+        simular_erro(cliente, '503 UNAVAILABLE: high demand')
+
+        with self.assertLogs('gemini_api.views', level='WARNING'):
+            resp = self.api.post(self.URL, format='json')
+
+        self.assertEqual(resp.status_code, 500)
+        self.assertIn('Nenhum crédito foi cobrado', resp.json()['erro'])
+        self.assertEqual(self.saldo(), 30)
+
+    def test_limita_a_seis_recomendacoes(self):
+        material = self.a1.cd_mat
+        extras = [Anuncio.objects.create(cd_mat=material, qtd_mat=1, val_base=Decimal('1'),
+                                         cd_pessoa_anunciante=self.vendedor) for _ in range(6)]
+        ids = [a.pk for a in [self.a1, self.a2, *extras]]
+        provedor = ProvedorIASimulado(json_resposta={'resultados': ids})
+
+        recomendados = AssistenteIAFacade(provedor).recomendar_anuncios(self.empresa)
+
+        self.assertEqual([a.pk for a in recomendados], ids[:6])
+
+    def test_fachada_sem_interesses(self):
+        self.empresa.interesses_ia = None
+        with self.assertRaises(SemInteressesError):
+            AssistenteIAFacade(ProvedorIASimulado()).recomendar_anuncios(self.empresa)
+
+
 class AtualizarInteressesTests(BaseIATests):
     URL = '/api/medconnect/atualizar-interesses/'
 
@@ -243,7 +337,7 @@ class AssistenteIAFacadeTests(BaseIATests):
 
         self.assertEqual(texto, 'Descrição simulada')
         self.assertIn('Luva de procedimento', provedor.prompts[0])
-        self.assertEqual(self.saldo(), 9)
+        self.assertEqual(self.saldo(), 10 - GerarDescricaoIA.CUSTO)
 
     def test_falha_do_provedor_nao_cobra(self):
         provedor = ProvedorIASimulado(erro=IAIndisponivelError('fora do ar'))

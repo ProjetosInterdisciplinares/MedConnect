@@ -1,12 +1,18 @@
 """
 Ações pagas com créditos — padrão Decorator.
 
-AcaoPaga é o componente. PublicarAnuncio, GerarDescricaoIA e
-ConsultarPrecoReferencia são os componentes concretos, com custo fixo. DecoradorAcao envolve outra ação
-e repassa custo e descrição; os decoradores concretos acrescentam
-comportamento (PublicacaoEmLote multiplica o custo pela quantidade).
-Uma nova funcionalidade paga entra como uma nova classe, sem alterar as
-existentes.
+AcaoPaga é o componente. PublicarAnuncio, GerarDescricaoIA, AnalisarEstoqueIA,
+RecomendarAnunciosIA, ConsultarTabelaReferencia e ImportarPlanilha são os
+componentes concretos, com custo fixo. DecoradorAcao envolve outra ação e
+repassa custo e descrição; os decoradores concretos acrescentam comportamento
+(PublicacaoEmLote multiplica o custo pela quantidade).
+
+Nova funcionalidade paga → nova classe concreta.
+Novo adicional sobre uma ação existente → novo decorador.
+Em nenhum dos casos as classes existentes mudam.
+
+Custos conforme a tabela de créditos do documento de estimativa de custos
+(1 crédito = R$ 0,25).
 """
 from abc import ABC, abstractmethod
 
@@ -27,81 +33,65 @@ class AcaoPaga(ABC):
         ...
 
 
-class PublicarAnuncio(AcaoPaga):
+class AcaoComCustoFixo(AcaoPaga):
+    """Base dos componentes concretos: código e custo vêm de constantes da classe."""
+    CODIGO: str
+    CUSTO: int
+    DESCRICAO: str
+
+    def __init__(self, detalhe: str | None = None):
+        self._detalhe = detalhe
+
+    @property
+    def codigo(self) -> str:
+        return self.CODIGO
+
+    def custo(self) -> int:
+        return self.CUSTO
+
+    def descricao(self) -> str:
+        return f'{self.DESCRICAO} ({self._detalhe})' if self._detalhe else self.DESCRICAO
+
+
+class PublicarAnuncio(AcaoComCustoFixo):
     CODIGO = 'PUBLICAR_ANUNCIO'
-    CUSTO = 5
-
-    @property
-    def codigo(self) -> str:
-        return self.CODIGO
-
-    def custo(self) -> int:
-        return self.CUSTO
-
-    def descricao(self) -> str:
-        return 'Publicação de novo anúncio no catálogo'
+    CUSTO = 10
+    DESCRICAO = 'Publicação de novo anúncio no catálogo'
 
 
-class GerarDescricaoIA(AcaoPaga):
+class GerarDescricaoIA(AcaoComCustoFixo):
+    """Cobrada a cada geração de descrição, quando a IA responde."""
     CODIGO = 'IA_DESCRICAO'
-    CUSTO = 1
-
-    def __init__(self, nome_material: str | None = None):
-        self._nome_material = nome_material
-
-    @property
-    def codigo(self) -> str:
-        return self.CODIGO
-
-    def custo(self) -> int:
-        return self.CUSTO
-
-    def descricao(self) -> str:
-        if self._nome_material:
-            return f'Geração de descrição com IA para {self._nome_material}'
-        return 'Geração de descrição com IA'
+    CUSTO = 3
+    DESCRICAO = 'Geração de descrição com IA'
 
 
-class ConsultarPrecoReferencia(AcaoPaga):
-    """Consulta de preços praticados em compras públicas (Compras.gov.br)."""
-    CODIGO = 'PRECO_REFERENCIA'
-    CUSTO = 15
-
-    def __init__(self, nome_material: str | None = None):
-        self._nome_material = nome_material
-
-    @property
-    def codigo(self) -> str:
-        return self.CODIGO
-
-    def custo(self) -> int:
-        return self.CUSTO
-
-    def descricao(self) -> str:
-        if self._nome_material:
-            return f'Consulta de preço de referência para {self._nome_material}'
-        return 'Consulta de preço de referência (Compras.gov.br)'
+class RecomendarAnunciosIA(AcaoComCustoFixo):
+    """Recomendação de anúncios pela IA, com base nos interesses de busca da empresa."""
+    CODIGO = 'IA_RECOMENDACAO'
+    CUSTO = 12
+    DESCRICAO = 'Recomendação inteligente de anúncios por IA'
 
 
-class AnalisarEstoqueIA(AcaoPaga):
+class ConsultarTabelaReferencia(AcaoComCustoFixo):
+    """Consulta às tabelas de referência SIMPRO/Brasíndice (na demonstração, dados fictícios)."""
+    CODIGO = 'TABELA_REFERENCIA'
+    CUSTO = 60
+    DESCRICAO = 'Consulta à tabela de referência SIMPRO/Brasíndice'
+
+
+class ImportarPlanilha(AcaoComCustoFixo):
+    """Importação em massa de anúncios por planilha: custo fixo por planilha."""
+    CODIGO = 'IMPORTACAO_PLANILHA'
+    CUSTO = 60
+    DESCRICAO = 'Importação em massa de anúncios por planilha'
+
+
+class AnalisarEstoqueIA(AcaoComCustoFixo):
     """Análise da planilha de movimentação de estoque com IA (sugestão do que anunciar)."""
     CODIGO = 'IA_ANALISE_ESTOQUE'
     CUSTO = 3
-
-    def __init__(self, nome_arquivo: str | None = None):
-        self._nome_arquivo = nome_arquivo
-
-    @property
-    def codigo(self) -> str:
-        return self.CODIGO
-
-    def custo(self) -> int:
-        return self.CUSTO
-
-    def descricao(self) -> str:
-        if self._nome_arquivo:
-            return f'Análise de estoque com IA ({self._nome_arquivo})'
-        return 'Análise de estoque com IA'
+    DESCRICAO = 'Análise de estoque com IA'
 
 
 class DecoradorAcao(AcaoPaga):
@@ -138,11 +128,14 @@ class PublicacaoEmLote(DecoradorAcao):
 
 
 # Ações exibidas na tabela de custos (GET /creditos/custos/)
-ACOES_COM_CUSTO = (PublicarAnuncio, GerarDescricaoIA, ConsultarPrecoReferencia, AnalisarEstoqueIA)
+ACOES_COM_CUSTO = (
+    PublicarAnuncio, GerarDescricaoIA, RecomendarAnunciosIA,
+    ConsultarTabelaReferencia, ImportarPlanilha, AnalisarEstoqueIA,
+)
 
 
 def tabela_de_custos() -> list[dict]:
     return [
-        {'codigo': acao.CODIGO, 'descricao': acao().descricao(), 'custo': acao.CUSTO}
+        {'codigo': acao.CODIGO, 'descricao': acao.DESCRICAO, 'custo': acao.CUSTO}
         for acao in ACOES_COM_CUSTO
     ]

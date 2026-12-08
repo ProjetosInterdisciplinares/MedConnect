@@ -10,7 +10,6 @@ export interface MatMed {
   cd_tuss: string
   cd_simpro?: string | null
   cd_brasindice?: string | null
-  cd_catmat?: string | null
 }
 
 export interface CreateMatMedForm {
@@ -24,25 +23,26 @@ export interface CreateMatMedForm {
   cd_tuss: string
   cd_simpro?: string
   cd_brasindice?: string
-  cd_catmat?: string
 }
 
-export interface SugestaoCatmat {
-  codigo: string
-  descricao: string
-}
-
-export interface PrecoReferencia {
-  encontrado: boolean
-  periodo_inicio: string
+/** Um registro das tabelas SIMPRO/Brasíndice (na demonstração, valores fictícios). */
+export interface RegistroTabelaReferencia {
   fonte: string
-  aviso: string
-  unidade?: string
-  total_compras?: number
-  menor?: string
-  mediana?: string
-  maior?: string
-  exemplos?: { orgao: string; uf: string; data: string; preco_unitario: string }[]
+  edicao: string
+  cd_tuss: string
+  codigo_fonte: string
+  descricao: string
+  unidade: string
+  preco: string
+  uf: string
+  vigencia: string
+}
+
+export interface ConsultaTabelaReferencia {
+  encontrado: boolean
+  demonstracao: boolean
+  aviso?: string
+  registros: RegistroTabelaReferencia[]
 }
 
 export type UpdateMatMedForm = Partial<CreateMatMedForm>

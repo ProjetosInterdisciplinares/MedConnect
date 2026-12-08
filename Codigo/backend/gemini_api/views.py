@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from anuncio.serializers import AnuncioSerializer
 from creditos.carteira import SaldoInsuficienteError
-from gemini_api.assistente import AssistenteIAFacade
+from gemini_api.assistente import AssistenteIAFacade, SemInteressesError
 from gemini_api.provedores import ErroProvedorIA, IAIndisponivelError, IANaoConfiguradaError, RespostaInvalidaIAError
 from mat_med.models import MatMed
 
@@ -89,6 +89,34 @@ class BuscaSemanticaView(APIView):
             return erro('Ocorreu um erro ao realizar a busca semântica.')
 
         return Response(AnuncioSerializer(anuncios, many=True).data, status=status.HTTP_200_OK)
+
+
+class RecomendacaoAnunciosView(APIView):
+    """
+    POST: recomendação inteligente de anúncios pela IA (RecomendarAnunciosIA).
+    Os créditos só são cobrados quando a IA recomenda pelo menos um anúncio.
+    """
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        try:
+            anuncios = AssistenteIAFacade().recomendar_anuncios(request.user)
+        except SemInteressesError as e:
+            return erro(str(e), status.HTTP_400_BAD_REQUEST, sem_interesses=True)
+        except SaldoInsuficienteError as e:
+            return erro(str(e), status.HTTP_402_PAYMENT_REQUIRED, saldo_insuficiente=True)
+        except IANaoConfiguradaError:
+            logger.error('IA sem chave configurada (GEMINI_API_KEY/GOOGLE_API_KEY)')
+            return erro(IA_NAO_CONFIGURADA, status.HTTP_503_SERVICE_UNAVAILABLE)
+        except IAIndisponivelError:
+            logger.warning('IA indisponível na recomendação', exc_info=True)
+            return erro('A recomendação inteligente está com alta demanda no momento. '
+                        'Nenhum crédito foi cobrado; tente novamente em alguns instantes.')
+        except ErroProvedorIA:
+            logger.exception('Falha da IA na recomendação')
+            return erro('Não foi possível gerar as recomendações agora. Nenhum crédito foi cobrado.')
+
+        return Response({'anuncios': [a.nr_anuncio for a in anuncios]}, status=status.HTTP_200_OK)
 
 
 class AtualizarInteressesView(APIView):

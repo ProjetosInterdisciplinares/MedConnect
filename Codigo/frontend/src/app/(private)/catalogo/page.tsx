@@ -5,6 +5,11 @@ import servicesGetAnuncios from "@/server/(GET)-anuncios"
 import servicesGetMaterials from "@/server/(GET)-materials-and-brands"
 import servicesGetMinhaPessoaJuridica from "@/server/(GET)-minha-pessoa-juridica"
 import servicesRegistrarInteresse from "@/server/(POST)-registrar-interesse"
+import servicesPostRecomendacoes from "@/server/(POST)-recomendacoes"
+import servicesGetCreditosSaldo from "@/server/(GET)-creditos-saldo"
+import { notificarCreditosAtualizados } from "@/lib/creditos"
+import { rotuloCreditos, useCustosCreditos } from "@/hooks/useCustosCreditos"
+import { ConfirmarDialog, Resumo } from "@/components/ui/modal-padrao"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { Search, PackageX, SlidersHorizontal, MapPin, Sparkles, X, ChevronDown, BellRing } from "lucide-react"
 import { toast } from "sonner"
@@ -84,6 +89,12 @@ export default function CatalogoPage() {
   const [precoMax, setPrecoMax] = useState("")
   const [ordenacao, setOrdenacao] = useState("Recentes")
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
+
+  /* ─── Recomendação inteligente por IA (paga) ─── */
+  const { recomendacao: custoRecomendacao } = useCustosCreditos()
+  const [recomendados, setRecomendados] = useState<number[]>([])
+  const [confirmarRecomendacao, setConfirmarRecomendacao] = useState(false)
+  const [recomendando, setRecomendando] = useState(false)
 
   const [selectedMapAnuncio, setSelectedMapAnuncio] = useState<Anuncio | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
@@ -165,14 +176,12 @@ export default function CatalogoPage() {
     })
 
     if (ordenacao === "Recentes") {
-      // Até 6 recomendados pela IA no topo; o restante por data de publicação
-      let recomendados = filtered.filter((a) => a.is_recommended)
-      let normais = filtered.filter((a) => !a.is_recommended)
-      if (recomendados.length > 6) {
-        normais = [...normais, ...recomendados.slice(6).map((item) => ({ ...item, is_recommended: false }))]
-        recomendados = recomendados.slice(0, 6)
-      }
-      filtered = [...recomendados, ...normais.sort((a, b) => b.nr_anuncio - a.nr_anuncio)]
+      // Recomendados pela IA (quando pedidos) no topo, na ordem da IA; o restante por data de publicação
+      const posicao = new Map(recomendados.map((nr, i) => [nr, i]))
+      const topo = filtered.filter((a) => posicao.has(a.nr_anuncio))
+        .sort((a, b) => posicao.get(a.nr_anuncio)! - posicao.get(b.nr_anuncio)!)
+      const normais = filtered.filter((a) => !posicao.has(a.nr_anuncio)).sort((a, b) => b.nr_anuncio - a.nr_anuncio)
+      filtered = [...topo, ...normais]
     } else if (ordenacao === "Antigos") {
       filtered = [...filtered].sort((a, b) => a.nr_anuncio - b.nr_anuncio)
     } else if (ordenacao === "Menor preço") {
@@ -182,7 +191,45 @@ export default function CatalogoPage() {
     }
     return filtered
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anunciosDeTerceiros, materiaisMap, search, fabricanteFiltro, anuncianteFiltro, distanciaMax, meuPerfil, categoria, ordenacao, precoMin, precoMax])
+  }, [anunciosDeTerceiros, materiaisMap, search, fabricanteFiltro, anuncianteFiltro, distanciaMax, meuPerfil, categoria, ordenacao, precoMin, precoMax, recomendados])
+
+  const recomendar = async () => {
+    setRecomendando(true)
+    const resposta = await servicesPostRecomendacoes()
+    setRecomendando(false)
+    setConfirmarRecomendacao(false)
+
+    if ("isError" in resposta) {
+      if (resposta.status === 402) {
+        toast.error("Saldo insuficiente", {
+          description: resposta.message,
+          action: { label: "Ver pacotes", onClick: () => router.push("/creditos") },
+        })
+      } else if (resposta.status === 400) {
+        toast.info(resposta.message)
+      } else {
+        toast.error(resposta.message)
+      }
+      return
+    }
+
+    if (resposta.anuncios.length === 0) {
+      toast.info("A IA não encontrou anúncios que combinem com as suas buscas agora.", {
+        description: "Nenhum crédito foi cobrado.",
+      })
+      return
+    }
+
+    setRecomendados(resposta.anuncios)
+    setOrdenacao("Recentes")
+    setCurrentPage(1)
+    toast.success(`${resposta.anuncios.length} anúncio(s) recomendado(s) pela IA`, {
+      description: "Eles aparecem no topo do catálogo, marcados como Recomendado.",
+    })
+    servicesGetCreditosSaldo().then((saldo) => {
+      if (!("isError" in saldo)) notificarCreditosAtualizados(saldo.saldo)
+    })
+  }
 
   /* ─── Filtros ativos (chips) ─── */
   const chips = [
@@ -434,7 +481,35 @@ export default function CatalogoPage() {
             Limpar filtros
           </button>
         )}
+        <div className="ml-auto flex items-center gap-3">
+          {recomendados.length > 0 && (
+            <button type="button" onClick={() => setRecomendados([])} className="text-xs font-semibold text-slate-500 hover:text-slate-700 hover:underline">
+              Limpar recomendações
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setConfirmarRecomendacao(true)}
+            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:border-slate-300 transition-colors"
+          >
+            <Sparkles size={14} className="text-blue-700" aria-hidden="true" />
+            Recomendar com IA
+            <span className="pl-2 ml-0.5 border-l border-slate-200 text-slate-500 font-normal tabular-nums">{rotuloCreditos(custoRecomendacao)}</span>
+          </button>
+        </div>
       </div>
+
+      <ConfirmarDialog
+        open={confirmarRecomendacao}
+        onOpenChange={setConfirmarRecomendacao}
+        titulo="Recomendar anúncios com IA?"
+        mensagem="A IA analisa as suas buscas recentes e escolhe os anúncios disponíveis que mais combinam com a sua instituição. Os créditos só são cobrados se houver recomendações."
+        confirmar="Recomendar"
+        onConfirmar={recomendar}
+        carregando={recomendando}
+      >
+        <Resumo itens={[["Custo", rotuloCreditos(custoRecomendacao)]]} />
+      </ConfirmarDialog>
 
       {/* ─── Grade de anúncios ─── */}
       {paginatedAnuncios.length > 0 ? (
@@ -467,7 +542,7 @@ export default function CatalogoPage() {
                       <span className="mt-1 text-xs">Sem foto</span>
                     </div>
                   )}
-                  {anuncio.is_recommended && (
+                  {recomendados.includes(anuncio.nr_anuncio) && (
                     <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white/95 text-[11px] font-semibold text-slate-700 shadow-sm">
                       <Sparkles size={12} className="text-blue-700" aria-hidden="true" /> Recomendado
                     </span>

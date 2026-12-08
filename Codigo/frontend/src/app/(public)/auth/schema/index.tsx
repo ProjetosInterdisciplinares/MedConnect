@@ -28,6 +28,14 @@ export const authSchema = z.object({
     .min(6, "A senha deve conter pelo menos 6 caractéres")
 })
 
+export const adminAuthSchema = z.object({
+  email: z.string()
+    .min(1, "E-mail é obrigatório")
+    .email("Formato de e-mail inválido"),
+  password: z.string()
+    .min(1, "Senha é obrigatória")
+})
+
 export const registerSchema = z.object({
   nm_pessoaj: z.string()
     .min(3, "Nome da empresa é obrigatório (mín. 3 caracteres)"),

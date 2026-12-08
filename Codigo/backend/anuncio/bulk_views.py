@@ -62,7 +62,7 @@ def publish_bulk_ads(request):
         return _erro('Dados inválidos.')
 
     try:
-        anuncios = AnuncioFacade(request.user).publicar_lote(itens)
+        anuncios = AnuncioFacade(request.user).publicar_planilha(itens)
     except EntradaVaziaError as e:
         return _erro(str(e))
     except SaldoInsuficienteError as e:

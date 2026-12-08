@@ -2,6 +2,7 @@ export type {
   AuthProps,
   AuthLoginRequest,
   AuthLoginResponse,
+  AdminLoginRequest,
   AuthRegisterRequest,
   AuthRegisterResponse,
   TokenObtainPairRequest,
@@ -19,7 +20,9 @@ export type {
 	VerificacaoCredenciamento,
 	ItemVerificacao,
 } from './pessoa_juridica'
-export type { MatMed, CreateMatMedForm, UpdateMatMedForm, SugestaoCatmat, PrecoReferencia } from './mat_med'
+export type {
+  MatMed, CreateMatMedForm, UpdateMatMedForm, ConsultaTabelaReferencia, RegistroTabelaReferencia,
+} from './mat_med'
 
 export type { Negociacao, CreateNegociacaoForm, UpdateNegociacaoForm, StatusNegociacao, MotivoRecusa } from './negociacao'
 export type { Anuncio, CreateAnuncioForm, UpdateAnuncioForm } from './anuncio'

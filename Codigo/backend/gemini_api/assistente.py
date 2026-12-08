@@ -8,12 +8,17 @@ e a cobrança de créditos.
 import json
 
 from anuncio.models import Anuncio
-from creditos.acoes import GerarDescricaoIA
+from creditos.acoes import GerarDescricaoIA, RecomendarAnunciosIA
 from creditos.carteira import CarteiraCreditos
 from gemini_api.provedores import GeminiAdapter, ProvedorIA
 
 LIMITE_INTERESSES = 200
 LIMITE_RESULTADOS_BUSCA = 20
+LIMITE_RECOMENDACOES = 6
+
+
+class SemInteressesError(Exception):
+    """A empresa ainda não pesquisou nada: não há histórico para a IA recomendar."""
 
 
 class AssistenteIAFacade:
@@ -25,7 +30,7 @@ class AssistenteIAFacade:
 
     def gerar_descricao(self, empresa, material) -> str:
         """
-        Gera a descrição do anúncio e cobra 1 crédito somente se a IA responder.
+        Gera a descrição do anúncio e cobra GerarDescricaoIA somente se a IA responder.
         Lança SaldoInsuficienteError antes de chamar a IA quando falta saldo.
         Lote, validade e quantidade ficam de fora: já aparecem nos campos do anúncio.
         """
@@ -48,6 +53,35 @@ class AssistenteIAFacade:
 
         por_id = {a.nr_anuncio: a for a in anuncios}
         return [por_id[i] for i in ids if i in por_id]
+
+    def recomendar_anuncios(self, empresa) -> list[Anuncio]:
+        """
+        Recomendação inteligente: a IA escolhe, entre os anúncios ativos de outras empresas,
+        os que combinam com os interesses de busca da empresa (até LIMITE_RECOMENDACOES).
+
+        Lança SemInteressesError ou SaldoInsuficienteError antes de chamar a IA.
+        Cobra RecomendarAnunciosIA somente se a IA recomendar pelo menos um anúncio.
+        """
+        interesses = (empresa.interesses_ia or '').strip()
+        if not interesses:
+            raise SemInteressesError('Faça algumas buscas no catálogo para a IA conhecer seus interesses.')
+
+        carteira = CarteiraCreditos(empresa)
+        acao = RecomendarAnunciosIA()
+        carteira.garantir_saldo(acao)
+
+        anuncios = list(self._anuncios_disponiveis(empresa))
+        if not anuncios:
+            return []
+
+        resposta = self._provedor.gerar_json(self._prompt_recomendacao(interesses, anuncios))
+        ids = resposta.get('resultados', []) if isinstance(resposta, dict) else []
+
+        por_id = {a.nr_anuncio: a for a in anuncios}
+        recomendados = list(dict.fromkeys(por_id[i] for i in ids if i in por_id))[:LIMITE_RECOMENDACOES]
+        if recomendados:
+            carteira.debitar(acao, referencia='RECOMENDACAO')
+        return recomendados
 
     def atualizar_interesses(self, empresa, termo: str) -> str:
         """Atualiza as tags de interesse da empresa a partir da nova pesquisa."""
@@ -123,6 +157,28 @@ Retorne APENAS um JSON válido no formato:
 Regras:
 - Retorne no máximo {LIMITE_RESULTADOS_BUSCA} resultados
 - Se nenhum anúncio for relevante, retorne {{"resultados": []}}
+- NÃO inclua explicações, apenas o JSON"""
+
+    def _prompt_recomendacao(self, interesses: str, anuncios: list[Anuncio]) -> str:
+        catalogo = json.dumps([self._resumo_anuncio(a) for a in anuncios], ensure_ascii=False)
+        return f"""Você é o motor de recomendação do MedConnect, uma plataforma B2B de materiais e medicamentos hospitalares.
+
+Interesses da instituição, extraídos das buscas recentes dela: "{interesses}"
+
+Catálogo de anúncios ativos de outras instituições:
+{catalogo}
+
+Sua tarefa:
+1. Entenda as necessidades da instituição a partir dos interesses (considere sinônimos médicos e hospitalares)
+2. Escolha os anúncios com maior chance de interessar a ela, priorizando validade mais longa e bom valor
+3. Ordene do mais ao menos recomendado
+
+Retorne APENAS um JSON válido no formato:
+{{"resultados": [id1, id2, ...]}}
+
+Regras:
+- Retorne no máximo {LIMITE_RECOMENDACOES} resultados
+- Se nenhum anúncio combinar com os interesses, retorne {{"resultados": []}}
 - NÃO inclua explicações, apenas o JSON"""
 
     @staticmethod

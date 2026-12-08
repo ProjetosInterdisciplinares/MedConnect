@@ -11,11 +11,15 @@ import servicesGetCreditosCustos from "@/server/(GET)-creditos-custos"
 export type CustosCreditos = {
   publicacao: number | null
   ia: number | null
-  precoReferencia: number | null
+  recomendacao: number | null
+  tabelaReferencia: number | null
+  importacaoPlanilha: number | null
   analiseEstoque: number | null
 }
 
-const VAZIO: CustosCreditos = { publicacao: null, ia: null, precoReferencia: null, analiseEstoque: null }
+const VAZIO: CustosCreditos = {
+  publicacao: null, ia: null, recomendacao: null, tabelaReferencia: null, importacaoPlanilha: null, analiseEstoque: null,
+}
 
 let cache: CustosCreditos | null = null
 let pendente: Promise<CustosCreditos> | null = null
@@ -30,7 +34,9 @@ function carregarCustos(): Promise<CustosCreditos> {
       cache = {
         publicacao: custo("PUBLICAR_ANUNCIO"),
         ia: custo("IA_DESCRICAO"),
-        precoReferencia: custo("PRECO_REFERENCIA"),
+        recomendacao: custo("IA_RECOMENDACAO"),
+        tabelaReferencia: custo("TABELA_REFERENCIA"),
+        importacaoPlanilha: custo("IMPORTACAO_PLANILHA"),
         analiseEstoque: custo("IA_ANALISE_ESTOQUE"),
       }
       return cache
@@ -55,7 +61,7 @@ export function useCustosCreditos(): CustosCreditos {
   return custos
 }
 
-/** "5 créditos", "1 crédito" ou "… créditos" enquanto carrega. */
+/** "10 créditos", "1 crédito" ou "… créditos" enquanto carrega. */
 export function rotuloCreditos(quantidade: number | null): string {
   if (quantidade === null) return "… créditos"
   return `${quantidade.toLocaleString("pt-BR")} ${quantidade === 1 ? "crédito" : "créditos"}`

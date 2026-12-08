@@ -49,8 +49,9 @@ def minhas_compras(request):
 class AnuncioCreateListView(generics.ListCreateAPIView):
     """
     GET: catálogo. Parâmetros: status, ds_mat, hospital, tipo e
-    ordenar=recomendados|recentes|menor_preco|validade|distancia.
-    POST: publicação manual (5 créditos).
+    ordenar=recentes|menor_preco|validade|distancia (padrão: recentes).
+    A recomendação por IA é paga e fica em POST /recomendacoes/.
+    POST: publicação manual (custo de PublicarAnuncio).
     """
     permission_classes = (IsAuthenticated,)
     serializer_class = AnuncioSerializer
@@ -58,10 +59,7 @@ class AnuncioCreateListView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         params = self.request.query_params
-        situacao = params.get('status', Anuncio.STATUS_ATIVO)
-        padrao = 'recomendados' if situacao == Anuncio.STATUS_ATIVO else 'recentes'
-
-        catalogo = CatalogoAnuncios(estrategia_por_nome(params.get('ordenar') or padrao))
+        catalogo = CatalogoAnuncios(estrategia_por_nome(params.get('ordenar')))
         return catalogo.listar(self.request.user, {campo: params.get(campo) for campo in self.FILTROS})
 
     def create(self, request, *args, **kwargs):

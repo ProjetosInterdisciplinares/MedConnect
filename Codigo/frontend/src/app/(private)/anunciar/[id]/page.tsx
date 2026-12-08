@@ -12,9 +12,11 @@ import servicesGetAnuncioDetails from "@/server/(GET)-anuncio-details"
 import servicesPostNegociacao from "@/server/(POST)-negociacao"
 import servicesGetMaterials from "@/server/(GET)-materials-and-brands"
 import servicesGetMinhaPessoaJuridica from "@/server/(GET)-minha-pessoa-juridica"
-import servicesPostPrecoReferencia from "@/server/(POST)-preco-referencia"
-import { Anuncio, MatMed, PessoaJuridica, PrecoReferencia } from "@/types"
+import servicesPostTabelaReferencia from "@/server/(POST)-tabela-referencia"
+import servicesGetCreditosSaldo from "@/server/(GET)-creditos-saldo"
+import { Anuncio, ConsultaTabelaReferencia, MatMed, PessoaJuridica } from "@/types"
 import { rotuloCreditos, useCustosCreditos } from "@/hooks/useCustosCreditos"
+import { notificarCreditosAtualizados } from "@/lib/creditos"
 import { AuthManager } from "@/lib/AuthManager"
 import { quantidadeComUnidade, unidadeDeVenda } from "@/lib/format/unidade"
 
@@ -29,9 +31,6 @@ function getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
 }
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-// Preços unitários de compras públicas podem ter 4 casas (R$ 0,0450)
-const brlUnitario = (v: string | undefined) =>
-  Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
 function formatarData(iso: string | null | undefined) {
   if (!iso) return null
@@ -89,10 +88,10 @@ export default function AnuncioDetalhePage() {
   const [isErrorOpen, setIsErrorOpen] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
 
-  // Preço de referência (Compras.gov.br)
-  const { precoReferencia: custoPreco } = useCustosCreditos()
-  const [preco, setPreco] = useState<PrecoReferencia | null>(null)
-  const [consultandoPreco, setConsultandoPreco] = useState(false)
+  // Tabela de referência SIMPRO/Brasíndice (demonstração)
+  const { tabelaReferencia: custoTabela } = useCustosCreditos()
+  const [referencia, setReferencia] = useState<ConsultaTabelaReferencia | null>(null)
+  const [consultandoReferencia, setConsultandoReferencia] = useState(false)
 
   function showError(msg: string) {
     setErrorMessage(msg)
@@ -182,16 +181,21 @@ export default function AnuncioDetalhePage() {
     showSuccess("Proposta enviada", "O vendedor pode aceitar ou recusar a sua oferta.")
   }
 
-  async function handleConsultarPreco() {
+  async function handleConsultarReferencia() {
     if (!material) return
-    setConsultandoPreco(true)
-    const res = await servicesPostPrecoReferencia(material.cd_mat)
-    setConsultandoPreco(false)
+    setConsultandoReferencia(true)
+    const res = await servicesPostTabelaReferencia(material.cd_mat)
+    setConsultandoReferencia(false)
     if ("isError" in res) {
       showError(res.message)
       return
     }
-    setPreco(res)
+    setReferencia(res)
+    if (res.encontrado) {
+      servicesGetCreditosSaldo().then((saldo) => {
+        if (!("isError" in saldo)) notificarCreditosAtualizados(saldo.saldo)
+      })
+    }
   }
 
   function handleCloseSuccess() {
@@ -264,7 +268,6 @@ export default function AnuncioDetalhePage() {
     { rotulo: "TUSS", codigo: "TUSS" as const, valor: material?.cd_tuss },
     { rotulo: "SIMPRO", codigo: "SIMPRO" as const, valor: material?.cd_simpro },
     { rotulo: "Brasíndice", codigo: "BRASINDICE" as const, valor: material?.cd_brasindice },
-    { rotulo: "CATMAT", codigo: "CATMAT" as const, valor: material?.cd_catmat },
   ]
 
   return (
@@ -336,7 +339,7 @@ export default function AnuncioDetalhePage() {
           <section className={`${CARTAO} p-5`}>
             <h2 className="text-base font-semibold text-slate-900">Códigos de referência</h2>
             <p className="mt-0.5 text-xs text-slate-500">Identificação do insumo nas tabelas de faturamento.</p>
-            <dl className="mt-4 grid grid-cols-2 md:grid-cols-5 rounded-lg border border-slate-200 divide-x divide-y md:divide-y-0 divide-slate-200 overflow-hidden">
+            <dl className="mt-4 grid grid-cols-1 sm:grid-cols-3 rounded-lg border border-slate-200 divide-x divide-y md:divide-y-0 divide-slate-200 overflow-hidden">
               {codigos.map((c) => (
                 <div key={c.rotulo} className="px-4 py-3 min-w-0">
                   <dt className="flex items-center gap-1 text-xs text-slate-500">{c.rotulo} <InfoCodigo codigo={c.codigo} /></dt>
@@ -349,59 +352,60 @@ export default function AnuncioDetalhePage() {
           </section>
 
           <section className={`${CARTAO} p-5`}>
-            <h2 className="text-base font-semibold text-slate-900">Preço de referência</h2>
+            <h2 className="text-base font-semibold text-slate-900">Tabela de referência</h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Quanto órgãos públicos pagaram por este item nos últimos 12 meses, pelo código CATMAT.
+              Preço de referência do insumo nas tabelas SIMPRO (materiais) e Brasíndice (medicamentos).
             </p>
 
-            {!preco ? (
+            {!referencia ? (
               <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
                 <button
                   type="button"
-                  onClick={handleConsultarPreco}
-                  disabled={!material?.cd_catmat || consultandoPreco}
+                  onClick={handleConsultarReferencia}
+                  disabled={!material || consultandoReferencia}
                   className={`${BTN_SECUNDARIO} disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
-                  {consultandoPreco ? "Consultando…" : `Consultar preço de referência · ${rotuloCreditos(custoPreco)}`}
+                  {consultandoReferencia ? "Consultando…" : `Consultar tabela de referência · ${rotuloCreditos(custoTabela)}`}
                 </button>
                 <p className="text-xs text-slate-500">
-                  {material?.cd_catmat
-                    ? "Os créditos só são cobrados se a consulta trouxer resultados."
-                    : "Este insumo não tem código CATMAT cadastrado."}
+                  Os créditos só são cobrados se houver registro para este insumo.
                 </p>
               </div>
-            ) : !preco.encontrado ? (
+            ) : !referencia.encontrado ? (
               <p className="mt-4 rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-sm text-slate-600">
-                Nenhuma compra pública deste item nos últimos 12 meses. Nenhum crédito foi cobrado.
+                Nenhum registro deste insumo na tabela de referência. Nenhum crédito foi cobrado.
               </p>
             ) : (
               <div className="mt-4">
-                <dl className="grid grid-cols-3 rounded-lg border border-slate-200 divide-x divide-slate-200">
-                  {[["Menor", preco.menor], ["Mediana", preco.mediana], ["Maior", preco.maior]].map(([rotulo, valor]) => (
-                    <div key={rotulo} className="px-4 py-3 min-w-0">
-                      <dt className="text-xs text-slate-500">{rotulo}</dt>
-                      <dd className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">{brlUnitario(valor)}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-xs text-slate-500 tabular-nums">
-                  Preço por {preco.unidade || "unidade"} · {preco.total_compras?.toLocaleString("pt-BR")} compras desde {formatarData(preco.periodo_inicio)}
-                </p>
-
-                {preco.exemplos && preco.exemplos.length > 0 && (
-                  <ul className="mt-4 divide-y divide-slate-100 text-sm">
-                    {preco.exemplos.map((e, i) => (
-                      <li key={i} className="flex justify-between gap-4 py-2">
-                        <span className="min-w-0 truncate text-slate-600">{e.orgao}{e.uf && ` (${e.uf})`} · {formatarData(e.data)}</span>
-                        <span className="shrink-0 font-medium text-slate-900 tabular-nums">{brlUnitario(e.preco_unitario)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                {referencia.demonstracao && (
+                  <p className="mb-3 inline-flex items-center rounded-md bg-amber-50 border border-amber-200 px-2 py-1 text-xs font-semibold text-amber-800">
+                    Dados de demonstração · valores fictícios
+                  </p>
                 )}
-
-                <p className="mt-4 text-xs text-slate-500 leading-relaxed">
-                  Fonte: {preco.fonte}. {preco.aviso}
-                </p>
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {referencia.registros.map((r) => (
+                    <li key={`${r.fonte}-${r.codigo_fonte}-${r.uf}`} className="px-4 py-3">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{r.descricao}</p>
+                          <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                            {r.fonte} · edição {r.edicao} · código {r.codigo_fonte} · TUSS {r.cd_tuss}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold text-slate-900 tabular-nums">{brl(Number(r.preco))}</p>
+                          <p className="text-xs text-slate-500">por {r.unidade.toLowerCase()}</p>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                        UF {r.uf} · vigência desde {formatarData(r.vigencia)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {referencia.aviso && (
+                  <p className="mt-3 text-xs text-slate-500 leading-relaxed">{referencia.aviso}</p>
+                )}
               </div>
             )}
           </section>

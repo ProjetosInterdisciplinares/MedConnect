@@ -108,9 +108,9 @@ function comDescricaoAtual(row: BulkAdRow): BulkAdRow {
 
 // ── Component ────────────────────────────────────────────────────────
 export default function CadastroMassa() {
-  const { publicacao: custoPorAnuncio, ia: custoIA } = useCustosCreditos()
-  const custoDoLote = (quantidade: number) =>
-    rotuloCreditos(custoPorAnuncio === null ? null : quantidade * custoPorAnuncio)
+  const { importacaoPlanilha, ia: custoIA } = useCustosCreditos()
+  // Importação por planilha: custo fixo, qualquer que seja o número de anúncios
+  const custoDaPlanilha = rotuloCreditos(importacaoPlanilha)
   const [dragActive, setDragActive] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [publishing, setPublishing] = useState(false)
@@ -762,7 +762,7 @@ export default function CadastroMassa() {
               <div className="flex flex-wrap items-center justify-center gap-4">
               {totalToPublish > 0 && !publishing && (
                 <span className="text-sm text-slate-500 whitespace-nowrap">
-                  Custo: <span className="font-semibold text-slate-700 tabular-nums">{custoDoLote(totalToPublish)}</span>
+                  Custo da planilha: <span className="font-semibold text-slate-700 tabular-nums">{custoDaPlanilha}</span>
                 </span>
               )}
               <button
@@ -1029,13 +1029,13 @@ export default function CadastroMassa() {
         <DialogContent showCloseButton={false} className="sm:max-w-md p-6 gap-0 bg-white">
           <DialogTitle className="text-lg font-semibold text-slate-900">Publicar {totalToPublish} anúncios?</DialogTitle>
           <DialogDescription className="mt-2 text-sm text-slate-600">
-            Os créditos são descontados do seu saldo na publicação.
+            A importação por planilha tem custo fixo, qualquer que seja o número de anúncios. Os créditos são descontados do seu saldo na publicação.
           </DialogDescription>
           <dl className="mt-5 rounded-lg border border-slate-200 divide-y divide-slate-100 text-sm">
             {[
               ["Anúncios selecionados", String(totalToPublish)],
               ["Novos insumos", String(totalNewInsumos)],
-              ["Custo total", custoDoLote(totalToPublish)],
+              ["Custo da importação", custoDaPlanilha],
             ].map(([rotulo, valor]) => (
               <div key={rotulo} className="flex justify-between gap-4 px-4 py-2.5">
                 <dt className="text-slate-500">{rotulo}</dt>
@@ -1058,7 +1058,7 @@ export default function CadastroMassa() {
               disabled={publishing}
               className="h-10 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 text-sm font-semibold text-white transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
-              {publishing ? (<><Loader2 size={16} className="animate-spin" /> Publicando…</>) : `Publicar (${custoDoLote(totalToPublish)})`}
+              {publishing ? (<><Loader2 size={16} className="animate-spin" /> Publicando…</>) : `Publicar (${custoDaPlanilha})`}
             </button>
           </div>
         </DialogContent>
