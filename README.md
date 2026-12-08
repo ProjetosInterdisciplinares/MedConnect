@@ -172,33 +172,30 @@ MedConnect
 ├── LICENSE
 └── README.md
 ```
+
+## 🚀 Como Executar o Projeto
+
+### ⚙️ Pré-requisitos
+
+Antes de começar, instale:
+
+* [Python](https://www.python.org/downloads/) 3.11 ou 3.12 (recomendado)
+* [PostgreSQL](https://www.postgresql.org/download/)
+* [Node.js](https://nodejs.org/) 20 ou superior
+* [Git](https://git-scm.com/)
+
+---
+
+### Clonar o Repositório
+
+```bash
+git clone https://github.com/ProjetosInterdisciplinares/MedConnect.git
+cd MedConnect
 ```
 
 ---
 
-## 🚀 Como Executar o Projeto
-Entre na pasta backend do projeto: 
-
-## ⚙️ Pré-requisitos
-Antes de iniciar o projeto, instale:
-* Python 3.11 ou 3.12 (recomendado)
-* PostgreSQL
-* Node.js 20 ou superior
-* Git
-
-### 1. Clonar o Repositório
-
-```bash
-git clone URL_DO_REPOSITORIO
-```
-
-Entre na pasta do projeto:
-
-```bash
-cd MedConnect
-```
-
-## 🐍 Configuração do Ambiente Virtual
+### 🐍 Configuração do Ambiente Virtual
 Entre na pasta backend do projeto: 
 
 ```bash
