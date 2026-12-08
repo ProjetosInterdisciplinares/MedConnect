@@ -64,7 +64,7 @@ class ExpiracaoTests(TestCase):
         )
 
     def test_expira_somente_o_que_sobrou(self):
-        services.debitar_creditos(self.empresa, 5, 'Publicação')  # usa 5 dos 50
+        services.debitar_creditos(self.empresa, 5, 'Publicação')  # usa 5 do bônus
         services.adicionar_creditos(self.empresa, 50, 'Compra', tipo='C')  # comprados não expiram
         self.vencer()
 
@@ -73,7 +73,7 @@ class ExpiracaoTests(TestCase):
 
         self.assertEqual(self.empresa.saldo_creditos, 50)
         expiracao = TransacaoCredito.objects.get(pessoa_juridica=self.empresa, tipo='X')
-        self.assertEqual(expiracao.quantidade, 45)
+        self.assertEqual(expiracao.quantidade, services.CREDITOS_BOAS_VINDAS - 5)
         self.assertFalse(expiracao.is_entrada)
 
     def test_expiracao_e_idempotente(self):
