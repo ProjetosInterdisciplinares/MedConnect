@@ -369,15 +369,20 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ## 📸 Telas do Sistema
 
 ### Landing Page
+<img width="1864" height="848" alt="image" src="https://github.com/user-attachments/assets/ae8c8800-59ef-4a4c-9d9e-661c499adec9" />
 
 
 ### Login / Solicitação de Credenciamento
+<img width="1861" height="877" alt="image" src="https://github.com/user-attachments/assets/05a50fcf-4371-4be1-baa9-695da5fe4126" />
 
 
 ### Catálogo / Vitrine de produtos disponiveis
+<img width="1852" height="877" alt="image" src="https://github.com/user-attachments/assets/27facb7c-efc0-462b-a8f0-7f4ebab6639b" />
 
 
 ### Publicar Anúncio
+<img width="1861" height="689" alt="image" src="https://github.com/user-attachments/assets/730b76cd-105c-418f-b184-3eb601457505" />
+<img width="1856" height="884" alt="image" src="https://github.com/user-attachments/assets/fbd66d13-d450-40db-9249-12fec41d1c9b" />
 
 
 ## 📌 Status do Projeto
